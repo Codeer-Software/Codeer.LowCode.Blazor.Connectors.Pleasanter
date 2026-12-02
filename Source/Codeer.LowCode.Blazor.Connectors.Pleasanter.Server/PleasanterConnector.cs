@@ -70,22 +70,22 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
 
         // ---------------------------------------------------------------- 書き込み
 
-        public async Task<object[]> InsertAsync(ConnectorInsertCommand command)
+        public async Task<ConnectorInsertResult> InsertAsync(ConnectorInsertCommand command)
         {
-            var definition = await GetDefinitionAsync(command.Table);
-            if (command.IdColumnNames.Any(e => e != definition.KeyColumn) || 1 < command.IdColumnNames.Count) throw IdNotKey(definition);
+            var definition = await GetDefinitionAsync(command.TableName);
+            if (command.KeyColumnNames.Any(e => e != definition.KeyColumn) || 1 < command.KeyColumnNames.Count) throw IdNotKey(definition);
             var body = CreateBody(_connection, definition, command.Values, true, out var attachments);
             //作成では消す添付は無い (足すものだけ送る)
             foreach (var change in attachments.Values) change.Deletions.Clear();
             AddAttachments(body, attachments);
             var id = await _connection.CreateAsync(definition, body);
             //読み出しで返すキーの列の値と同じ型 (decimal)
-            return command.IdColumnNames.Select(_ => (object)(decimal)id).ToArray();
+            return new ConnectorInsertResult { KeyValues = command.KeyColumnNames.Select(_ => (object)(decimal)id).ToArray() };
         }
 
-        public async Task<bool> UpdateAsync(ConnectorUpdateCommand command)
+        public async Task<ConnectorUpdateResult> UpdateAsync(ConnectorUpdateCommand command)
         {
-            var definition = await GetDefinitionAsync(command.Table);
+            var definition = await GetDefinitionAsync(command.TableName);
             var id = GetId(definition, command.Key);
             var body = CreateBody(_connection, definition, command.Values, false, out var attachments);
             var target = await TargetAsync(definition, id, command.ExpectedVersion, command.Where);
@@ -93,7 +93,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             {
                 //消す添付は、このレコードのその列に今あるものだけ送る (プリザンターは別のレコードの添付の Guid でも消してしまう)
                 var row = (await QueryExecutor.ReadRowsAsync(_connection, definition, target)).FirstOrDefault();
-                if (row == null) return false;
+                if (row == null) return new ConnectorUpdateResult { IsUpdated = false };
                 foreach (var (column, change) in attachments)
                 {
                     if (change.Deletions.Count == 0) continue;
@@ -101,18 +101,19 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                     change.Deletions.RemoveAll(e => !guids.Contains(e, StringComparer.OrdinalIgnoreCase));
                 }
             }
-            else if (await QueryExecutor.CountAsync(_connection, definition, target) == 0) return false;
+            else if (await QueryExecutor.CountAsync(_connection, definition, target) == 0) return new ConnectorUpdateResult { IsUpdated = false };
             AddAttachments(body, attachments);
             if (body.Count != 0) await _connection.UpdateAsync(id, body);
-            return true;
+            return new ConnectorUpdateResult { IsUpdated = true };
         }
 
-        public async Task DeleteAsync(ConnectorDeleteCommand command)
+        public async Task<ConnectorDeleteResult> DeleteAsync(ConnectorDeleteCommand command)
         {
-            var definition = await GetDefinitionAsync(command.Table);
+            var definition = await GetDefinitionAsync(command.TableName);
             var id = GetId(definition, command.Key);
-            if (await QueryExecutor.CountAsync(_connection, definition, await TargetAsync(definition, id, null, null)) == 0) return;
+            if (await QueryExecutor.CountAsync(_connection, definition, await TargetAsync(definition, id, null, null)) == 0) return new ConnectorDeleteResult();
             await _connection.DeleteAsync(id);
+            return new ConnectorDeleteResult();
         }
 
         static PleasanterException IdNotKey(PleasanterTableDefinition definition)
@@ -225,13 +226,11 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                 parameters[ParameterName(argument.Name)] = PleasanterValues.ToExtendedSqlParameter(argument.Value);
 
             var row = await _connection.ExecuteExtendedSqlAsync(call.Name.Trim(), parameters);
-            var result = new ConnectorProcedureResult { ReturnValue = row?.FirstOrDefault().Value };
-            foreach (var name in call.OutputNames)
+            return new ConnectorProcedureResult
             {
-                var column = ParameterName(name);
-                result.Outputs.TryAdd(name, row?.FirstOrDefault(e => e.Name == column).Value);
-            }
-            return result;
+                ReturnValue = row?.FirstOrDefault().Value,
+                OutputValues = call.OutputNames.Select(name => row?.FirstOrDefault(e => e.Name == ParameterName(name)).Value).ToArray(),
+            };
         }
 
         static string ParameterName(string name) => name.TrimStart('@', ':');

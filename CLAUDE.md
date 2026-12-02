@@ -226,9 +226,9 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 
 ### 書き込み
 
-- 作成 (`InsertAsync`): `POST api/items/{siteId}/create`。拡張の列は `ClassHash` / `NumHash` / `DateHash` / `DescriptionHash` / `CheckHash` の中に入れる。戻り値はプリザンターが決めた ID (decimal)。
-  `IdColumnNames` はキーの列 1 つだけ (それ以外は `NotSupported`)。本体は 1 行ずつ呼ぶ (一括の追加は無い)
-- 更新・削除 (`UpdateAsync` / `DeleteAsync`): `POST api/items/{id}/update` / `delete`。**レコードの URL は別のサイトの行でも通るので、先に「サイト ID の URL + キー・`ExpectedVersion` (楽観ロック)・`Where` の全体」で件数を読み、0 件なら API を呼ばない** (更新は false を返し、本体が衝突か行が無いかを判定する)。
+- 作成 (`InsertAsync`): `POST api/items/{siteId}/create`。拡張の列は `ClassHash` / `NumHash` / `DateHash` / `DescriptionHash` / `CheckHash` の中に入れる。戻り値 (`ConnectorInsertResult.KeyValues`) はプリザンターが決めた ID (decimal)。
+  `KeyColumnNames` はキーの列 1 つだけ (それ以外は `NotSupported`)。本体は 1 行ずつ呼ぶ (一括の追加は無い)
+- 更新・削除 (`UpdateAsync` / `DeleteAsync`): `POST api/items/{id}/update` / `delete`。**レコードの URL は別のサイトの行でも通るので、先に「サイト ID の URL + キー・`ExpectedVersion` (楽観ロック)・`Where` の全体」で件数を読み、0 件なら API を呼ばない** (更新は `ConnectorUpdateResult.IsUpdated` = false を返し、本体が衝突か行が無いかを判定する)。
   確かめてから書くまでの間は防げない。OptimisticLockingField (UpdatedTime など) もこの確認の条件に入る
 - 空にする値: 文字 → `""`、拡張の数値 → null、標準の数値 (null を持てない) → 0、日付 → EmptyDate (`null` と `""` は HTTP 400 になるため)、チェック → false (`CheckA: null` は 400)
 - 書き込みはやり直さない。送ったあとの通信の失敗・5xx・想定外の応答は `WriteResultUnknown`
@@ -277,7 +277,7 @@ SQL 文 (`CommandType = Sql`) は本体が断る (コネクターに来ない。
 - `POST {Url}api/extended/sql`・本文 `{ApiVersion, ApiKey, Name: 処理の名前 (本体が前後の空白を除いて渡す), Params}`。拡張 SQL はプリザンター側に `Api: true` で置く
 - `Params`: 引数 (本体が渡す入力・入出力のパラメータ)。名前の先頭の `@` と `:` を外す。値はフィールドの値のまま来る (本体は DB の型に変換しない) ので、
   数値・真偽は JSON の数値・真偽、DateTime / DateOnly は `yyyy-MM-ddTHH:mm:ss`、TimeOnly は `HH:mm:ss`、ほかは文字、null は JSON の null にする (`PleasanterValues.ToExtendedSqlParameter`)
-- 結果は最初の表の最初の行。`ReturnValue` は先頭の列の値 (行が無ければ null)、`Outputs` は受け取る出力 (方向が出力・入出力のパラメータ) の名前 (`@` と `:` を外す) と同じ名前の列の値 (無ければ null)。方向が戻り値のパラメータには本体が `ReturnValue` を当てる (載せ替えの前は同じ名前の列の値だった)。値は整数が long・ほかの数値が decimal・文字・真偽 (`FromExtendedSqlValue`)。
+- 結果は最初の表の最初の行。`ReturnValue` は先頭の列の値 (行が無ければ null)、`OutputValues` は受け取る出力 (方向が出力・入出力のパラメータ。`OutputNames` と同じ数・同じ順) の名前 (`@` と `:` を外す) と同じ名前の列の値 (無ければ null)。方向が戻り値のパラメータには本体が `ReturnValue` を当てる (載せ替えの前は同じ名前の列の値だった)。値は整数が long・ほかの数値が decimal・文字・真偽 (`FromExtendedSqlValue`)。
   実行方法 (Scalar / NonQuery / Reader) はコネクターに来ない (Reader のとき本体が戻り値を捨てる)。**載せ替えの前は NonQuery の戻り値を -1 にしていたが、今は NonQuery でも先頭の列の値**
 - 書き込みとして扱う (やり直さない)。プリザンターは拡張 SQL が無い・`Api` が true でない・パラメータが足りない (null を含む)・SQL のエラーを、どれもエラー画面へのリダイレクト (302) で返すので区別できない → `WriteResultUnknown` (理由の候補をメッセージに入れる)
 - トランザクションに入らない (保存が後で失敗しても拡張 SQL がしたことは残る。本体は拡張 SQL が書いた行を知らない)

@@ -39,9 +39,9 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
 
             //戻り値は最初の行の先頭の列 (Text) の値
             Assert.That(result.ReturnValue, Is.EqualTo("abc 'テスト'"));
-            Assert.That(result.Outputs["@Text"], Is.EqualTo("abc 'テスト'"));
-            Assert.That(result.Outputs["@NumberPlusOne"], Is.EqualTo(42.5m));
-            Assert.That(result.Outputs["@UserId"], Is.EqualTo(LiveFixture.ApiUserId));
+            Assert.That(result.OutputValues[0], Is.EqualTo("abc 'テスト'"));
+            Assert.That(result.OutputValues[1], Is.EqualTo(42.5m));
+            Assert.That(result.OutputValues[2], Is.EqualTo(LiveFixture.ApiUserId));
         }
 
         [Test]
@@ -50,7 +50,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
             var result = await CallAsync(new ConnectorProcedureCall { Name = "ClbWhoAmI", OutputNames = { "UserId" } });
 
             Assert.That(result.ReturnValue, Is.Not.Null);
-            Assert.That(result.Outputs["UserId"], Is.EqualTo(LiveFixture.ApiUserId));
+            Assert.That(result.OutputValues[0], Is.EqualTo(LiveFixture.ApiUserId));
         }
 
         [Test]

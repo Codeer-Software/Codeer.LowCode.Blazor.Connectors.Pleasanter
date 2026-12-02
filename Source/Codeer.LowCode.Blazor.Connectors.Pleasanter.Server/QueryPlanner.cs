@@ -36,11 +36,11 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
 
         static async Task<Scope> CreateScopeAsync(ConnectorRowSource source, Scope? parent, Func<string, Task<PleasanterTableDefinition>> getDefinition)
         {
-            var scope = new Scope { Definition = await getDefinition(source.Table), Parent = parent };
+            var scope = new Scope { Definition = await getDefinition(source.TableName), Parent = parent };
             foreach (var join in source.Joins)
             {
                 var sourceAlias = Alias(join.FromColumn.JoinId);
-                var definition = await getDefinition(join.Table);
+                var definition = await getDefinition(join.TableName);
                 CheckColumn(scope.DefinitionOf(sourceAlias), join.FromColumn.Name);
                 CheckColumn(definition, join.ToColumnName);
                 scope.Joins.Add(new JoinPlan
@@ -393,7 +393,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             if (query.WithinGroupsOf is { } within)
             {
                 //選ぶ集計の軸の列は、この集計の行で求める (同じ表・同じ番号の結合が入っている約束)
-                if (within.WithinGroupsOf != null || within.Source.Table != query.Source.Table) throw NotSupported("This form of an aggregation within the groups of another aggregation");
+                if (within.WithinGroupsOf != null || within.Source.TableName != query.Source.TableName) throw NotSupported("This form of an aggregation within the groups of another aggregation");
                 plan.Within = await AggregateAsync(within, getDefinition);
                 foreach (var group in plan.Within.Groups) scope.DefinitionOf(group.Column.Alias);
             }

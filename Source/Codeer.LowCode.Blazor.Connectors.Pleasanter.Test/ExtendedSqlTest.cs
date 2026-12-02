@@ -129,9 +129,9 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
 
             //戻り値は最初の行の先頭の列の値 (件数は分からない)
             Assert.That(result.ReturnValue, Is.EqualTo("abc"));
-            Assert.That(result.Outputs["NumberPlusOne"], Is.EqualTo(42.5m));
-            Assert.That(result.Outputs["@UserId"], Is.EqualTo(1L));
-            Assert.That(result.Outputs["Missing"], Is.Null);
+            Assert.That(result.OutputValues[0], Is.EqualTo(42.5m));
+            Assert.That(result.OutputValues[1], Is.EqualTo(1L));
+            Assert.That(result.OutputValues[2], Is.Null);
         }
 
         static ConnectorProcedureCall Call(params string[] outputNames)
@@ -154,7 +154,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
             RespondNoRow();
             var result = await _h.Connector.CallProcedureAsync(Call("UserId"));
             Assert.That(result.ReturnValue, Is.Null);
-            Assert.That(result.Outputs["UserId"], Is.Null);
+            Assert.That(result.OutputValues[0], Is.Null);
         }
 
         [Test]
@@ -172,10 +172,10 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
             Assert.That(body["Name"]!.GetValue<string>(), Is.EqualTo("ClbConnectorTestEcho"));
             Assert.That(body["Params"]!.ToJsonString(), Is.EqualTo("{\"Text\":\"abc\"}"));
             Assert.That(result.ReturnValue, Is.EqualTo("abc"));
-            Assert.That(result.Outputs, Has.Count.EqualTo(3));
-            Assert.That(result.Outputs["@UserId"], Is.EqualTo(1L));
-            Assert.That(result.Outputs[":Text"], Is.EqualTo("abc"));
-            Assert.That(result.Outputs["Missing"], Is.Null);
+            Assert.That(result.OutputValues, Has.Length.EqualTo(3));
+            Assert.That(result.OutputValues[0], Is.EqualTo(1L));
+            Assert.That(result.OutputValues[1], Is.EqualTo("abc"));
+            Assert.That(result.OutputValues[2], Is.Null);
         }
 
         [Test]

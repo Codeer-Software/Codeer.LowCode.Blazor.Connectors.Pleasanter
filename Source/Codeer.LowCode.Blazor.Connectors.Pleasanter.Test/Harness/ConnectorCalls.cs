@@ -13,17 +13,17 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Harness
         /// <summary>1 行足す。key は Id の列。戻り値は足した行の Id の文字。</summary>
         public static async Task<string> InsertAsync(this PleasanterConnector connector, string table, string key, params (string Column, object? Value)[] values)
         {
-            var id = await connector.InsertAsync(new ConnectorInsertCommand { Table = table, Values = Values(values), IdColumnNames = { key } });
-            return Convert.ToString(id.Single(), CultureInfo.InvariantCulture)!;
+            var result = await connector.InsertAsync(new ConnectorInsertCommand { TableName = table, Values = Values(values), KeyColumnNames = { key } });
+            return Convert.ToString(result.KeyValues.Single(), CultureInfo.InvariantCulture)!;
         }
 
         /// <summary>1 行書き換える。戻り値は書き換えたか。</summary>
-        public static Task<bool> UpdateAsync(this PleasanterConnector connector, string table, string key, object id, params (string Column, object? Value)[] values)
-            => connector.UpdateAsync(new ConnectorUpdateCommand { Table = table, Values = Values(values), Key = { new ConnectorColumnValue { ColumnName = key, Value = id } } });
+        public static async Task<bool> UpdateAsync(this PleasanterConnector connector, string table, string key, object id, params (string Column, object? Value)[] values)
+            => (await connector.UpdateAsync(new ConnectorUpdateCommand { TableName = table, Values = Values(values), Key = { new ConnectorColumnValue { ColumnName = key, Value = id } } })).IsUpdated;
 
         /// <summary>1 行消す。</summary>
         public static Task DeleteAsync(this PleasanterConnector connector, string table, string key, object id)
-            => connector.DeleteAsync(new ConnectorDeleteCommand { Table = table, Key = { new ConnectorColumnValue { ColumnName = key, Value = id } } });
+            => connector.DeleteAsync(new ConnectorDeleteCommand { TableName = table, Key = { new ConnectorColumnValue { ColumnName = key, Value = id } } });
 
         /// <summary>列と値の比較 1 つで行を読み、key の列の値の文字を返す (key の昇順)。</summary>
         public static async Task<List<string>> SelectIdsAsync(this PleasanterConnector connector, string table, string key, string column, ConnectorComparison comparison, object value)
@@ -32,7 +32,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Harness
             {
                 Source = new ConnectorRowSource
                 {
-                    Table = table,
+                    TableName = table,
                     Where = new ConnectorCompareCondition { Column = new ConnectorColumnRef { Name = column }, Comparison = comparison, Value = value },
                 },
                 Columns = { new ConnectorColumnRef { Name = key } },
