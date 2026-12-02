@@ -61,6 +61,12 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Harness
         /// <summary>1 回の要求で返す行数の上限 (実物の既定は 200)。</summary>
         public int MaxPageSize { get; set; } = 200;
 
+        /// <summary>
+        /// true なら、一覧をチェックの列 (Check〜) の条件でだけ絞る (and で並んだ分。"true" = チェックあり・"false" = チェックなしか空)。
+        /// コネクターがプリザンターに任せる条件 (削除済みの除外) の結果まで確かめるテスト用。既定は絞らない。
+        /// </summary>
+        public bool ApplyCheckFilters { get; set; }
+
         public List<RecordedRequest> GetRequests(long siteId) => Requests.Where(e => e.Action == "get" && e.Id == siteId).ToList();
         public List<RecordedRequest> WriteRequests => Requests.Where(e => e.Action is "create" or "update" or "delete").ToList();
 
@@ -111,6 +117,24 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Harness
             return Default(recorded);
         }
 
+        static bool MatchesCheckFilters(JsonObject row, Dictionary<string, string> filter)
+        {
+            foreach (var (key, value) in filter)
+            {
+                if (key.StartsWith("and_", StringComparison.Ordinal))
+                {
+                    var inner = JsonNode.Parse(value)!.AsObject().ToDictionary(e => e.Key, e => e.Value!.GetValue<string>());
+                    if (!MatchesCheckFilters(row, inner)) return false;
+                }
+                else if (key.StartsWith("Check", StringComparison.Ordinal))
+                {
+                    var check = row["CheckHash"]?[key]?.GetValue<bool>() ?? false;
+                    if (check != (value == "true")) return false;
+                }
+            }
+            return true;
+        }
+
         HttpResponseMessage Default(RecordedRequest request)
         {
             switch (request.Action)
@@ -122,6 +146,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Harness
                 case "get":
                     {
                         var rows = Rows.TryGetValue(request.Id, out var list) ? list : new();
+                        if (ApplyCheckFilters) rows = rows.Where(row => MatchesCheckFilters(row, request.Filter)).ToList();
                         var json = request.Json;
                         var offset = json["Offset"]?.GetValue<int>() ?? 0;
                         var pageSize = json["PageSize"]?.GetValue<int>() ?? MaxPageSize;

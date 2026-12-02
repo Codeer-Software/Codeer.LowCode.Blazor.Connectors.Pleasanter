@@ -10,6 +10,6 @@ namespace LowCodeApp.Designer
     {
         //プリザンターのデータソースはコネクターが、それ以外は DbAccessor が受け持つ
         public IDbAccessor Create(DataSource[] dataSources)
-            => PleasanterDesignerInitializer.CreateDbAccessor(new DbAccessor(dataSources), dataSources);
+            => new DbAccessor(dataSources) { Connectors = PleasanterDesignerInitializer.CreateConnectors(dataSources) };
     }
 }

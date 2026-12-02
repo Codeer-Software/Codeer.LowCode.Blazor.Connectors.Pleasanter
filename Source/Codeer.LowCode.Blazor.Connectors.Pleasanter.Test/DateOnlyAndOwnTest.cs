@@ -97,13 +97,12 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         {
             _h.Fake.Requests.Clear();
             _h.Connection.ForceMemoryEvaluation = forceMemory;
-            var rows = await _h.Accessor.QueryAsync(TestDesign.DataSourceName, $"select \"ResultId\" from \"Customers\" where \"DateA\" {op} @p0",
-                new() { ["@p0"] = new ParamAndRawDbTypeName { Value = value } });
+            var ids = await _h.Connector.SelectIdsAsync("Customers", "ResultId", "DateA", ConnectorCalls.Comparison(op), value);
             var request = _h.Fake.GetRequests(FakeHarness.CustomersId).Where(e => e.Json["PageSize"]?.GetValue<int>() != 1).Single();
-            return (rows.Select(e => Convert.ToString(e["ResultId"], System.Globalization.CultureInfo.InvariantCulture)!).OrderBy(e => e, StringComparer.Ordinal).ToList(), request.Filter);
+            return (ids.OrderBy(e => e, StringComparer.Ordinal).ToList(), request.Filter);
         }
 
-        //SQL に日時の値が直接来たとき (本体を通さない呼び出し)。日付の列の値はその日の 0:00 として比べる (PostgreSQL の date と timestamp の比較と同じ)
+        //条件に日時の値が直接来たとき (本体を通さない呼び出し)。日付の列の値はその日の 0:00 として比べる
         [TestCase("<=", "[\",2026-03-10T23:59:59\"]", new[] { "1", "2", "3" })]
         [TestCase("<", "[\",2026-03-10T23:59:59\"]", new[] { "1", "2", "3" })]
         [TestCase(">=", "[\"2026-03-11T00:00:00,\"]", new[] { "4" })]

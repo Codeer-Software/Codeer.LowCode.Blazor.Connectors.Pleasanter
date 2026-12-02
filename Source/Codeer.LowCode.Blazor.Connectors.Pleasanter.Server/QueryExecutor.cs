@@ -1,3 +1,6 @@
+using Codeer.LowCode.Blazor.DataIO.Connectors;
+using Codeer.LowCode.Blazor.Repository.Match;
+
 namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
 {
     /// <summary>
@@ -13,38 +16,36 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
 
         // ---------------------------------------------------------------- 一覧・件数
 
-        internal static async Task<List<IDictionary<string, object>>> ReadAsync(PleasanterConnection connection, ReadPlan read)
+        /// <summary>行を読む。1 行は計画の Columns の順の値。TotalCount は計画が求めたときだけ (ページを切る前の、条件に合う行の数)。</summary>
+        internal static async Task<(List<object?[]> Rows, int? TotalCount)> ReadAsync(PleasanterConnection connection, ReadPlan read)
         {
             var maxRows = connection.Settings.MaxRows;
             var joins = NeededJoins(read.Joins, read.MainAlias, read.Columns.Select(e => e.Alias).Concat(read.Order.Select(e => e.Alias)));
             var filter = read.IsEmpty ? new ConstNode(false) : read.Where == null ? null : await ResolveAsync(connection, read.Where, read.Definition);
             if (filter is ConstNode constant)
             {
-                if (!constant.Value) return read.IsCount ? CountResult(0) : new();
+                if (!constant.Value) return (new(), read.IncludeTotalCount ? 0 : null);
                 filter = null;
             }
             var view = CreateView(connection, read.Definition, filter);
             var (sorter, serverSort) = CreateSorter(read.Definition, read.MainAlias, read.Order);
 
-            if (read.IsCount)
-            {
-                if (view.IsExact) return CountResult(await connection.ReadCountAsync(read.Definition, view));
-                return CountResult((await ReadFilteredAsync(connection, read.Definition, filter!, view, sorter, maxRows)).Count);
-            }
-            if (read.Limit == 0) return new();
-
             List<Dictionary<string, object?>> mainRows;
             Dictionary<string, List<Dictionary<string, object?>?>> rowsByAlias;
-            if (view.IsExact && serverSort)
+            long total;
+            if (view.IsExact && (serverSort || read.Limit == 0))
             {
-                //ページ・並びともプリザンター
-                mainRows = await ReadRangeAsync(connection, read.Definition, view, sorter, read.Offset, read.Limit, maxRows);
+                //ページ・並びともプリザンター (件数は読んだページの TotalCount)
+                if (read.Limit == 0) return (new(), read.IncludeTotalCount ? ToCount(await connection.ReadCountAsync(read.Definition, view)) : null);
+                (mainRows, total) = await ReadRangeAsync(connection, read.Definition, view, sorter, read.Offset, read.Limit, maxRows);
                 rowsByAlias = await JoinAsync(connection, read.MainAlias, joins, mainRows);
             }
             else
             {
                 //条件に合う行を全部読み (MaxRows まで)、メモリで絞り・並べ・ページを切る
                 mainRows = await ReadFilteredAsync(connection, read.Definition, filter, view, sorter, maxRows);
+                total = mainRows.Count;
+                if (read.Limit == 0) return (new(), read.IncludeTotalCount ? ToCount(total) : null);
                 if (!serverSort)
                 {
                     rowsByAlias = await JoinAsync(connection, read.MainAlias, joins, mainRows);
@@ -60,22 +61,44 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                 }
             }
 
-            var result = new List<IDictionary<string, object>>();
+            var result = new List<object?[]>();
             for (var i = 0; i < mainRows.Count; i++)
             {
-                var row = new Dictionary<string, object>();
-                foreach (var column in read.Columns)
+                var row = new object?[read.Columns.Count];
+                for (var c = 0; c < row.Length; c++)
                 {
                     object? value = null;
-                    rowsByAlias[column.Alias][i]?.TryGetValue(column.Column, out value);
-                    row[column.Key] = value!;
+                    rowsByAlias[read.Columns[c].Alias][i]?.TryGetValue(read.Columns[c].Column, out value);
+                    row[c] = value;
                 }
                 result.Add(row);
             }
-            return result;
+            return (result, read.IncludeTotalCount ? ToCount(total) : null);
         }
 
-        static List<IDictionary<string, object>> CountResult(long count) => new() { new Dictionary<string, object> { ["count"] = count } };
+        static int ToCount(long count) => checked((int)count);
+
+        /// <summary>条件に合う行の数 (表 1 つ。書き込みの前の確かめ)。</summary>
+        internal static async Task<long> CountAsync(PleasanterConnection connection, PleasanterTableDefinition definition, FilterNode condition)
+        {
+            var filter = await ResolveAsync(connection, condition, definition);
+            if (filter is ConstNode constant)
+            {
+                if (!constant.Value) return 0;
+                filter = null;
+            }
+            var view = CreateView(connection, definition, filter);
+            if (view.IsExact) return await connection.ReadCountAsync(definition, view);
+            return (await ReadFilteredAsync(connection, definition, filter, connection.Settings.MaxRows)).Count;
+        }
+
+        /// <summary>条件に合う行 (表 1 つ。書き込みの前に今の値を読む)。</summary>
+        internal static async Task<List<Dictionary<string, object?>>> ReadRowsAsync(PleasanterConnection connection, PleasanterTableDefinition definition, FilterNode condition)
+        {
+            var filter = await ResolveAsync(connection, condition, definition);
+            if (filter is ConstNode { Value: false }) return new();
+            return await ReadFilteredAsync(connection, definition, filter is ConstNode ? null : filter, connection.Settings.MaxRows);
+        }
 
         /// <summary>View の条件。差分のテスト用にメモリの道を強いるときは、条件を送らずに全部読んでメモリで評価する。</summary>
         static ViewFilter CreateView(PleasanterConnection connection, PleasanterTableDefinition definition, FilterNode? filter)
@@ -171,7 +194,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
         internal static async Task<FilterNode> ResolveAsync(PleasanterConnection connection, FilterNode node, PleasanterTableDefinition table)
         {
             var cache = new Dictionary<KeySource, List<object>>(ReferenceEqualityComparer.Instance);
-            return SqlTranslator.Fold(await ResolveCoreAsync(connection, SqlTranslator.Fold(node), table, cache));
+            return QueryPlanner.Fold(await ResolveCoreAsync(connection, QueryPlanner.Fold(node), table, cache));
         }
 
         static async Task<FilterNode> ResolveCoreAsync(PleasanterConnection connection, FilterNode node, PleasanterTableDefinition table, Dictionary<KeySource, List<object>> cache)
@@ -190,7 +213,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                         foreach (var value in values)
                         {
                             //列の種類で表せない値 (数値の列に数字でない文字など) はその列のどの行とも一致しない
-                            if (PleasanterValues.TryConvert(kind, value, out var c)) converted.Add(c);
+                            if (PleasanterValues.TryConvertJoinKey(kind, value, inSet.Source.CompareAsText, out var c)) converted.Add(c);
                         }
                         return converted.Count == 0 ? new ConstNode(false) : new ValuesNode(inSet.Column, converted);
                     }
@@ -240,7 +263,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
         static async Task<List<Dictionary<string, object?>>> ReadFilteredAsync(PleasanterConnection connection, PleasanterTableDefinition definition, FilterNode? filter,
             ViewFilter view, List<KeyValuePair<string, string>> sorter, int maxRows)
         {
-            var rows = await ReadRangeAsync(connection, definition, view, sorter, 0, null, maxRows);
+            var (rows, _) = await ReadRangeAsync(connection, definition, view, sorter, 0, null, maxRows);
             if (view.IsExact || filter == null) return rows;
             return rows.Where(e => PleasanterView.Evaluate(filter, definition, e) == true).ToList();
         }
@@ -248,17 +271,20 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
         /// <summary>
         /// offset から limit 行 (null なら最後まで) を読む。1 回の要求の上限 (200 行) を超える分は、受け取った行数だけ Offset を進めて続きを読む。
         /// 最後まで読むときは、条件に合う件数 (TotalCount) が maxRows を超えたらエラー。同じキーの行は 1 度だけ (読む間に行が動いたとき)。
+        /// Total は View の条件に合う行の数 (最初に読んだページの TotalCount)。
         /// </summary>
-        static async Task<List<Dictionary<string, object?>>> ReadRangeAsync(PleasanterConnection connection, PleasanterTableDefinition definition, ViewFilter view,
+        static async Task<(List<Dictionary<string, object?>> Rows, long Total)> ReadRangeAsync(PleasanterConnection connection, PleasanterTableDefinition definition, ViewFilter view,
             List<KeyValuePair<string, string>> sorter, int offset, int? limit, int maxRows)
         {
             var rows = new List<Dictionary<string, object?>>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var position = offset;
+            long? total = null;
             while (limit == null || rows.Count < limit)
             {
                 var pageSize = limit == null ? ServerPageSize : Math.Min(ServerPageSize, limit.Value - rows.Count);
                 var page = await connection.ReadPageAsync(definition, view, sorter, position, pageSize);
+                total ??= page.TotalCount;
                 if (limit == null && maxRows < page.TotalCount - offset) throw TooManyRows(maxRows);
                 foreach (var element in page.Rows)
                 {
@@ -269,7 +295,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                 position += page.Rows.Count;
                 if (page.Rows.Count == 0 || page.TotalCount <= position) break;
             }
-            return limit == null ? rows : rows.Take(limit.Value).ToList();
+            return (limit == null ? rows : rows.Take(limit.Value).ToList(), total ?? 0);
         }
 
         static PleasanterException TooManyRows(int maxRows)
@@ -286,15 +312,15 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             foreach (var row in sourceRows)
             {
                 if (row == null || !row.TryGetValue(join.SourceColumn, out var value) || value == null) continue;
-                if (!PleasanterValues.TryConvert(destination.Kind, value, out var converted)) continue;
+                if (!PleasanterValues.TryConvertJoinKey(destination.Kind, value, join.CompareAsText, out var converted)) continue;
                 if (seen.Add(PleasanterValues.KeyText(converted))) keys.Add(converted);
             }
 
             var read = 0;
             var found = new Dictionary<string, Dictionary<string, object?>>(StringComparer.Ordinal);
-            for (var start = 0; start < keys.Count; start += SqlTranslator.JoinBatchSize)
+            for (var start = 0; start < keys.Count; start += QueryPlanner.JoinBatchSize)
             {
-                var filter = new ValuesNode(join.DestinationColumn, keys.Skip(start).Take(SqlTranslator.JoinBatchSize).ToList());
+                var filter = new ValuesNode(join.DestinationColumn, keys.Skip(start).Take(QueryPlanner.JoinBatchSize).ToList());
                 var rows = await ReadFilteredAsync(connection, join.Definition, filter, maxRows - read);
                 read += rows.Count;
                 foreach (var values in rows)
@@ -307,7 +333,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             return sourceRows.Select(row =>
             {
                 if (row == null || !row.TryGetValue(join.SourceColumn, out var value) || value == null) return null;
-                if (!PleasanterValues.TryConvert(destination.Kind, value, out var converted)) return null;
+                if (!PleasanterValues.TryConvertJoinKey(destination.Kind, value, join.CompareAsText, out var converted)) return null;
                 return found.TryGetValue(PleasanterValues.KeyText(converted), out var joined) ? joined : null;
             }).ToList();
         }
@@ -322,26 +348,27 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
 
         /// <summary>
         /// 集計を実行する。プリザンターの API に集計は無いので、条件に合う行を全部読み (MaxRows まで)、結合先を読んで突き合わせ、メモリで集計する。
-        /// 意味は SQL と同じ (件数は行数・それ以外は空の値を除いて集計し、値が 1 つも無ければ null・軸の空の値は 1 つのグループ)。
+        /// 件数は行数・それ以外は空の値を除いて集計し、値が 1 つも無ければ null・軸の空の値は 1 つのグループ。
         /// </summary>
-        internal static async Task<List<IDictionary<string, object>>> AggregateAsync(PleasanterConnection connection, AggregatePlan plan)
+        internal static async Task<ConnectorAggregateResult> AggregateAsync(PleasanterConnection connection, AggregatePlan plan)
         {
             var maxRows = connection.Settings.MaxRows;
             var filter = plan.IsEmpty ? new ConstNode(false) : plan.Where == null ? null : await ResolveAsync(connection, plan.Where, plan.Definition);
             var isEmpty = filter is ConstNode { Value: false };
             if (filter is ConstNode) filter = null;
 
-            //行を選ぶ定義 (WithinGroupsOf): 先にその集計を実行して、選ばれた軸の値の組を集める。1 行も無ければどの行も選ばれない
+            //行を選ぶ集計 (WithinGroupsOf): 先にその集計を実行して、選ばれた軸の値の組を集める。1 行も無ければどの行も選ばれない
             HashSet<string>? withinKeys = null;
-            var withinColumns = plan.Within?.On.Select(e => e.Outer).ToList() ?? new();
+            var withinColumns = plan.Within?.Groups.Select(e => e.Column).ToList() ?? new();
             if (plan.Within != null && !isEmpty)
             {
-                var selected = await AggregateAsync(connection, plan.Within.Plan);
-                if (selected.Count == 0) isEmpty = true;
-                withinKeys = selected.Select(row => TupleKey(plan.Within.On.Select(e => row.TryGetValue(e.InnerAlias, out var value) ? value : null))).ToHashSet(StringComparer.Ordinal);
+                var selected = await AggregateAsync(connection, plan.Within);
+                if (selected.Rows.Count == 0) isEmpty = true;
+                withinKeys = selected.Rows.Select(row => TupleKey(row.GroupValues)).ToHashSet(StringComparer.Ordinal);
             }
 
-            var joinedAliases = plan.Groups.Concat(plan.Measures.Where(e => e.Column != null).Select(e => e.Column!)).Concat(withinColumns)
+            var joinedAliases = plan.Groups.Select(e => e.Column).Concat(plan.Groups.Where(e => e.Display != null).Select(e => e.Display!))
+                .Concat(plan.Measures.Where(e => e.Column != null).Select(e => e.Column!)).Concat(withinColumns)
                 .Where(e => e.Alias != plan.MainAlias).Select(e => e.Alias);
             var members = new List<Member>();
             if (!isEmpty)
@@ -358,8 +385,8 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                     var joined = await ReadJoinAsync(connection, join, members.Select(e => e.Rows.GetValueOrDefault(join.SourceAlias)).ToList());
                     for (var i = 0; i < members.Count; i++) members[i].Rows[join.Alias] = joined[i];
                 }
-                //行を選ぶ定義に合う行だけ残す
-                if (withinKeys != null && plan.Within!.On.Count != 0)
+                //選ばれた組に合う行だけ残す (選ぶ集計に軸が無ければ、1 行返っていれば全部の行)
+                if (withinKeys != null && withinColumns.Count != 0)
                     members = members.Where(e => withinKeys.Contains(TupleKey(withinColumns.Select(c => ValueOf(e, c))))).ToList();
             }
 
@@ -374,7 +401,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                 var index = new Dictionary<string, List<Member>>(StringComparer.Ordinal);
                 foreach (var member in members)
                 {
-                    var key = TupleKey(plan.Groups.Select(e => ValueOf(member, e)));
+                    var key = TupleKey(plan.Groups.Select(e => ValueOf(member, e.Column)));
                     if (!index.TryGetValue(key, out var list))
                     {
                         list = new();
@@ -385,44 +412,75 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                 }
             }
 
-            var results = new List<Dictionary<string, object?>>();
+            var rows = new List<ConnectorAggregateRow>();
             foreach (var group in groups)
             {
-                var measures = plan.Measures.ToDictionary(e => e, e => Compute(e, group));
-                if (!plan.Having.All(e => IsMatch(measures[e.Measure], e.Operator, e.Value))) continue;
-                var row = new Dictionary<string, object?>(StringComparer.Ordinal);
+                var measures = plan.Measures.Select(e => Compute(e, group)).ToArray();
+                if (!plan.Having.All(e => IsMatch(measures[e.MeasureIndex], e.Comparison, e.Value))) continue;
                 var first = group.FirstOrDefault();
-                foreach (var item in plan.Items)
+                rows.Add(new ConnectorAggregateRow
                 {
-                    row[item.Alias] = item.Expression switch
-                    {
-                        AggregateColumn column => first == null ? null : ValueOf(first, column),
-                        AggregateNullFlag flag => (first == null ? null : ValueOf(first, flag.Column)) == null ? 1L : 0L,
-                        AggregateRank rank => Rank(rank, first == null ? null : ValueOf(first, rank.Column)),
-                        AggregateFunctionCall call => measures[call],
-                        _ => 1L,
-                    };
-                }
-                results.Add(row);
+                    GroupValues = plan.Groups.Select(e => first == null ? null : ValueOf(first, e.Column)).ToArray(),
+                    //表示名は、軸の値が同じ行では同じ値 (最初の行の値を使う)
+                    GroupDisplayValues = plan.Groups.Select(e => first == null || e.Display == null ? null : ValueOf(first, e.Display)).ToArray(),
+                    MeasureValues = measures,
+                });
             }
 
-            if (plan.IsGroupCount) return CountResult(results.Count);
-
-            //並び (PostgreSQL と同じく空の値は昇順で後・降順で先)。同じ順位は元の順のまま
-            var ordered = results.Select((row, i) => (row, i)).ToList();
+            //並び (先頭の段から順に比べる)。同じ順位は元の順のまま
+            var ordered = rows.Select((row, i) => (row, i)).ToList();
             ordered.Sort((a, b) =>
             {
-                foreach (var (alias, descending) in plan.OrderBy)
+                foreach (var order in plan.OrderBy)
                 {
-                    var x = a.row.GetValueOrDefault(alias);
-                    var y = b.row.GetValueOrDefault(alias);
-                    var compare = x == null ? (y == null ? 0 : 1) : y == null ? -1 : PleasanterValues.Compare(x, y);
-                    if (compare != 0) return descending ? -compare : compare;
+                    var compare = CompareBy(order, a.row, b.row);
+                    if (compare != 0) return compare;
                 }
                 return a.i.CompareTo(b.i);
             });
-            return ordered.Skip(plan.Offset).Take(plan.Limit ?? int.MaxValue)
-                .Select(e => (IDictionary<string, object>)e.row.ToDictionary(x => x.Key, x => x.Value!)).ToList();
+            return new ConnectorAggregateResult
+            {
+                Rows = ordered.Take(plan.Limit ?? int.MaxValue).Select(e => e.row).ToList(),
+                TotalCount = members.Count,
+                GroupCount = rows.Count,
+            };
+        }
+
+        //並びの 1 段での比較 (降順の向きまで当てた値)。空の値は昇順で後・降順で先
+        static int CompareBy(ConnectorAggregateOrder order, ConnectorAggregateRow a, ConnectorAggregateRow b)
+        {
+            switch (order)
+            {
+                case ConnectorMeasureOrder measure:
+                    return Direction(CompareNullable(a.MeasureValues[measure.MeasureIndex], b.MeasureValues[measure.MeasureIndex]), measure.IsDescending);
+                case ConnectorGroupValueOrder value:
+                    return Direction(CompareNullable(a.GroupValues[value.GroupIndex], b.GroupValues[value.GroupIndex]), value.IsDescending);
+                case ConnectorGroupDisplayOrder display:
+                    return Direction(CompareNullable(a.GroupDisplayValues[display.GroupIndex], b.GroupDisplayValues[display.GroupIndex]), display.IsDescending);
+                case ConnectorGroupEmptyLastOrder emptyLast:
+                    return (a.GroupValues[emptyLast.GroupIndex] == null ? 1 : 0).CompareTo(b.GroupValues[emptyLast.GroupIndex] == null ? 1 : 0);
+                case ConnectorGroupListOrder list:
+                    return Direction(Rank(list, a.GroupValues[list.GroupIndex]).CompareTo(Rank(list, b.GroupValues[list.GroupIndex])), list.IsDescending);
+                default:
+                    throw QueryPlanner.NotSupported($"The order '{order.GetType().Name}' of an aggregation");
+            }
+        }
+
+        static int Direction(int compare, bool descending) => descending ? -compare : compare;
+
+        static int CompareNullable(object? x, object? y)
+            => x == null ? (y == null ? 0 : 1) : y == null ? -1 : PleasanterValues.Compare(x, y);
+
+        //候補の順 (候補に無い値は候補の数)
+        static int Rank(ConnectorGroupListOrder list, object? value)
+        {
+            if (value == null) return list.Values.Count;
+            var text = PleasanterValues.KeyText(PleasanterValues.ToComparable(value)!);
+            for (var i = 0; i < list.Values.Count; i++)
+            {
+                if (PleasanterValues.KeyText(PleasanterValues.ToComparable(list.Values[i])!) == text) return i;
+            }
+            return list.Values.Count;
         }
 
         //値の組の突き合わせの文字 (空の値は空の値と一致する)
@@ -437,8 +495,8 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
         }
 
         /// <summary>
-        /// PostgreSQL の date_trunc と同じ丸め (結果は日時。日付の列は 0:00 の日時として丸める)。週は月曜始まり。
-        /// 時差と年度の月のずれは PostgreSQL の interval と同じく足し引きする (月の加減で日が無ければその月の末日)。
+        /// 日付の丸め (結果は期間の始まりの日時。日付の列は 0:00 の日時として丸める)。週は月曜始まり。
+        /// 時差は丸める前に足し、年度の月のずれは引いて丸めた後に足す (月の加減で日が無ければその月の末日)。
         /// </summary>
         internal static DateTime? Truncate(object? value, DateBucketSpec bucket)
         {
@@ -453,64 +511,53 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             c = c.AddMinutes(bucket.ShiftMinutes);
             switch (bucket.Unit)
             {
-                case "hour": return new DateTime(c.Year, c.Month, c.Day, c.Hour, 0, 0);
-                case "day": return c.Date;
-                case "week": return c.Date.AddDays(-(((int)c.DayOfWeek + 6) % 7));
-                case "month": return new DateTime(c.Year, c.Month, 1);
+                case DateBucket.Hour: return new DateTime(c.Year, c.Month, c.Day, c.Hour, 0, 0);
+                case DateBucket.Day: return c.Date;
+                case DateBucket.Week: return c.Date.AddDays(-(((int)c.DayOfWeek + 6) % 7));
+                case DateBucket.Month: return new DateTime(c.Year, c.Month, 1);
             }
             var s = c.AddMonths(-bucket.FiscalMonths);
-            var start = bucket.Unit == "quarter" ? new DateTime(s.Year, (s.Month - 1) / 3 * 3 + 1, 1) : new DateTime(s.Year, 1, 1);
+            var start = bucket.Unit == DateBucket.Quarter ? new DateTime(s.Year, (s.Month - 1) / 3 * 3 + 1, 1) : new DateTime(s.Year, 1, 1);
             return start.AddMonths(bucket.FiscalMonths);
         }
 
-        static long Rank(AggregateRank rank, object? value)
+        //件数は行数、それ以外は空の値を除いて集計し、値が 1 つも無ければ null
+        static object? Compute(AggregateMeasurePlan measure, List<Member> members)
         {
-            if (value == null) return rank.Else;
-            var text = PleasanterValues.KeyText(value);
-            foreach (var (code, order) in rank.Codes)
+            if (measure.Column == null) return (long)members.Count;
+            var values = members.Select(e => ValueOf(e, measure.Column)).Where(e => e != null).Select(e => e!).ToList();
+            switch (measure.Function)
             {
-                if (code == text) return order;
-            }
-            return rank.Else;
-        }
-
-        //SQL と同じ意味: 件数は行数、それ以外は空の値を除いて集計し、値が 1 つも無ければ null
-        static object? Compute(AggregateFunctionCall call, List<Member> members)
-        {
-            if (call.Column == null) return (long)members.Count;
-            var values = members.Select(e => ValueOf(e, call.Column)).Where(e => e != null).Select(e => e!).ToList();
-            switch (call.Function)
-            {
-                case "count":
+                case AggregateFunction.Count:
                     return (long)values.Count;
-                case "countdistinct":
+                case AggregateFunction.CountDistinct:
                     return (long)values.Select(e => PleasanterValues.KeyText(PleasanterValues.ToComparable(e)!)).Distinct(StringComparer.Ordinal).Count();
-                case "sum":
+                case AggregateFunction.Sum:
                     return values.Count == 0 ? null : values.Sum(PleasanterValues.ToDecimal);
-                case "avg":
+                case AggregateFunction.Avg:
                     return values.Count == 0 ? null : values.Sum(PleasanterValues.ToDecimal) / values.Count;
-                case "min":
+                case AggregateFunction.Min:
                     return values.Count == 0 ? null : values.Aggregate((a, b) => PleasanterValues.Compare(a, b) <= 0 ? a : b);
-                case "max":
+                case AggregateFunction.Max:
                     return values.Count == 0 ? null : values.Aggregate((a, b) => PleasanterValues.Compare(a, b) >= 0 ? a : b);
                 default:
-                    throw new InvalidOperationException();
+                    throw QueryPlanner.NotSupported($"The aggregate function '{measure.Function}'");
             }
         }
 
-        static bool IsMatch(object? value, string op, decimal right)
+        static bool IsMatch(object? value, ConnectorComparison comparison, decimal right)
         {
             if (value == null) return false;
             var left = PleasanterValues.ToDecimal(value);
-            return op switch
+            return comparison switch
             {
-                "=" => left == right,
-                "<>" => left != right,
-                "<" => left < right,
-                "<=" => left <= right,
-                ">" => left > right,
-                ">=" => left >= right,
-                _ => throw new InvalidOperationException(),
+                ConnectorComparison.Equal => left == right,
+                ConnectorComparison.NotEqual => left != right,
+                ConnectorComparison.LessThan => left < right,
+                ConnectorComparison.LessThanOrEqual => left <= right,
+                ConnectorComparison.GreaterThan => left > right,
+                ConnectorComparison.GreaterThanOrEqual => left >= right,
+                _ => throw QueryPlanner.NotSupported($"The comparison '{comparison}'"),
             };
         }
     }

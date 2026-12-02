@@ -9,11 +9,10 @@ namespace LowCodeApp.Server.Infrastructure
 {
     public class DataService : IAuthenticationContext, IAsyncDisposable
     {
+        //アクセサ (プリザンターのデータソースはコネクター、それ以外は DB)。ModuleDataIO・添付のダウンロードの口にもこれを渡す
         public DbAccessor DbAccess { get; }
         public TemporaryFileManager TemporaryFileManager { get; }
         public CustomizedModuleDataIO ModuleDataIO { get; }
-        //プリザンターのデータソースを受け持つアクセサ (添付のダウンロードで使う)
-        public PleasanterDbAccessor Pleasanter { get; }
         //このリクエストが使うデザイン (最初に参照した時点の版に固定)
         public RequestDesign Design { get; }
         readonly IHttpContextAccessor? _httpContextAccessor;
@@ -23,12 +22,14 @@ namespace LowCodeApp.Server.Infrastructure
         {
             _httpContextAccessor = httpContextAccessor;
             Design = design ?? new RequestDesign();
-            DbAccess = new DbAccessor(SystemConfig.Instance.DataSources);
+            //プリザンターのデータソースはコネクターが受け持つ。表の定義は配られたデザインのメタ情報のファイルから読む
+            var metadataFile = PleasanterMetadataFile.FromDeployedDesign(SystemConfig.Instance.DesignFileDirectory);
+            DbAccess = new DbAccessor(SystemConfig.Instance.DataSources)
+            {
+                Connectors = PleasanterConnection.FromDataSources(SystemConfig.Instance.DataSources).Select(e => new PleasanterConnector(e, metadataFile)).ToArray(),
+            };
             TemporaryFileManager = new TemporaryFileManager(DbAccess, SystemConfig.Instance.TemporaryFileTableInfo, FileStorageTable.Storages, this);
-            //プリザンターのデータソースはコネクターが、それ以外は DbAccess が受け持つ。表の定義は配られたデザインのメタ情報のファイルから読む
-            Pleasanter = new PleasanterDbAccessor(DbAccess, PleasanterConnection.FromDataSources(SystemConfig.Instance.DataSources),
-                PleasanterMetadataFile.FromDeployedDesign(SystemConfig.Instance.DesignFileDirectory));
-            ModuleDataIO = new CustomizedModuleDataIO(Design.DesignData, this, Pleasanter, TemporaryFileManager);
+            ModuleDataIO = new CustomizedModuleDataIO(Design.DesignData, this, DbAccess, TemporaryFileManager);
         }
 
         //リクエストの外 (ジョブなど) で、そのユーザーの権限で使う DataService

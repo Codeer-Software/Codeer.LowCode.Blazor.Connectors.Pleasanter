@@ -9,7 +9,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
         public Dictionary<string, string> ColumnFilterHash { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, string> ColumnFilterSearchTypes { get; } = new(StringComparer.Ordinal);
         /// <summary>
-        /// View の条件が SQL の条件と同じ行を返すか。false なら View は「広めの条件」(SQL の条件に合う行を全部含む) で、
+        /// View の条件が元の条件と同じ行を返すか。false なら View は「広めの条件」(元の条件に合う行を全部含む) で、
         /// 読んだ行を <see cref="PleasanterView.Evaluate"/> で絞る。
         /// </summary>
         public bool IsExact { get; set; } = true;
@@ -18,7 +18,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
     /// <summary>
     /// 条件の構文木 → プリザンターの View の条件と、読んだ行のメモリでの評価。
     /// 正確に写せる葉だけを View に書き、写せない葉は「真」に緩める (and の中なら外れる・or の中にあれば or 全体が真)。
-    /// 緩めたら <see cref="ViewFilter.IsExact"/> が false になり、SQL の条件の全体をメモリで評価する (SQL の 3 値の論理)。
+    /// 緩めたら <see cref="ViewFilter.IsExact"/> が false になり、条件の全体をメモリで評価する (3 値の論理)。
     /// </summary>
     static class PleasanterView
     {
@@ -170,18 +170,26 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                             var exact = true;
                             foreach (var child in or.Children)
                             {
+                                //どの行にも合わない子は or から外す (削除済みの除外「true でない or 空」を、チェックの条件 1 つとして送るため)
+                                if (IsNeverTrue(child)) continue;
                                 var (view, childExact) = Map(child);
                                 //絞らない子があれば or 全体が絞らない (正確に真の子なら正確に真)
                                 if (view == null) return (null, childExact);
                                 exact &= childExact;
                                 views.Add(view);
                             }
+                            //全部の子がどの行にも合わない (偽は View に書けないので、絞らずにメモリで評価する)
+                            if (views.Count == 0) return (null, false);
                             return (Merge(views) ?? new VOr(views), exact);
                         }
                     default:
                         return (null, false);
                 }
             }
+
+            //チェックの列は読むと必ず true / false (空は false) なので、「空である」はどの行にも合わない
+            bool IsNeverTrue(FilterNode node)
+                => node is PredicateNode { Operator: PredicateOperator.IsNull } predicate && _definition.FindColumn(predicate.Column)?.Kind == PleasanterColumnKind.Bool;
 
             //同じ列・同じ検索の種類の葉の or は 1 つの葉 (値の並びは or)
             static VNode? Merge(List<VNode> views)
@@ -266,9 +274,12 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                         }
                     case PleasanterColumnKind.Bool:
                         {
-                            if (op != PredicateOperator.Equal || predicate.Value == null || !PleasanterValues.TryConvert(column.Kind, predicate.Value, out var converted)) return (null, false);
-                            //"false" は null の行も含む (読むと false なのでメモリの評価と同じ)
-                            return (new VLeaf(column.Name, null, null, (bool)converted ? "true" : "false"), true);
+                            //読むと必ず true / false (空は false) なので、「空でない」はどの行にも合う
+                            if (op == PredicateOperator.IsNotNull) return (null, true);
+                            if (op is not (PredicateOperator.Equal or PredicateOperator.NotEqual) || predicate.Value == null || !PleasanterValues.TryConvert(column.Kind, predicate.Value, out var converted)) return (null, false);
+                            //値は 2 つだけなので、等しくない = 逆の値に等しい。"false" は null の行も含む (読むと false なのでメモリの評価と同じ)
+                            var check = (bool)converted == (op == PredicateOperator.Equal);
+                            return (new VLeaf(column.Name, null, null, check ? "true" : "false"), true);
                         }
                 }
                 return (null, false);
@@ -279,7 +290,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             /// = d はその日の 0:00:00〜23:59:59、&lt;= d はその日の 23:59:59 まで、&lt; d は前の日の 23:59:59 まで、&gt;= d はその日の 0:00:00 から、&gt; d は次の日から。
             /// 条件の値に時刻があれば (本体が日時の値で比べたとき) 日付の列の値はその日の 0:00 として比べる (PostgreSQL の date と timestamp の比較と同じ):
             /// &lt;= / &lt; はその日まで、&gt;= / &gt; は次の日から、= はどの行とも一致しない (View にはその日の範囲を書いて緩め、メモリで絞る)。
-            /// 本体の ModuleDataIO は条件の値を列の型 (日付) にしてから渡すので、時刻のある値が来るのは SQL を直接渡したときだけ。
+            /// 本体の ModuleDataIO は条件の値を列の型 (日付) にしてから渡すので、時刻のある値が来るのはコネクターを直接呼んだときだけ。
             /// </summary>
             (VNode? View, bool Exact) MapDate(PleasanterColumnDefinition column, PredicateOperator op, DateTime value)
             {

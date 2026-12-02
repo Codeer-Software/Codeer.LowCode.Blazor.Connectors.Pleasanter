@@ -10,7 +10,7 @@ using static Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Harness.TestUtil;
 namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
 {
     /// <summary>
-    /// 本体の ModuleDataIO が組む SQL が、どんな一覧の要求 (View) になるかを偽物のプリザンターで確かめる。
+    /// 本体の ModuleDataIO が渡す問い合わせが、どんな一覧の要求 (View) になるかを偽物のプリザンターで確かめる。
     /// 偽物は条件で絞らない (View を書けば絞られる前提)。メモリで評価する道では、偽物が返した行をコネクターが絞る。
     /// </summary>
     public class ViewMappingTest
@@ -111,6 +111,37 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
             Assert.That(RowRequests(FakeHarness.CustomersId).Single().Filter, Is.Empty);
             //SQL の 3 値の論理: Code が空 (null) の行は not (= 'K-001') に合わない
             Assert.That(items.Select(Id), Is.EqualTo(new[] { "2" }));
+        }
+
+        [TestCase(true, "false")]
+        [TestCase(false, "true")]
+        public async Task チェックの否定は逆の値の一致で送る(bool value, string sent)
+        {
+            var items = await ListAsync("Customer", Value("Active.Value", MatchComparison.NotEqual, value));
+
+            Assert.That(RowRequests(FakeHarness.CustomersId).Single().Filter, Is.EqualTo(new Dictionary<string, string> { ["CheckA"] = sent }));
+            //偽物は絞らないので 3 行返る (正確な条件なのでコネクターは絞り直さない)
+            Assert.That(items, Has.Count.EqualTo(3));
+        }
+
+        [Test]
+        public async Task チェックがtrueでないか空の条件はチェックの条件1つで送る()
+        {
+            //本体の削除済みの除外と同じ形。全部読んでメモリで絞る形にしない
+            await ListAsync("Customer", MultiMatchCondition.Or(
+                Value("Active.Value", MatchComparison.NotEqual, true),
+                new FieldValueMatchCondition { SearchTargetVariable = "Active.Value", Comparison = MatchComparison.Equal, Value = new Codeer.LowCode.Blazor.Repository.NullValue() }));
+
+            Assert.That(RowRequests(FakeHarness.CustomersId).Single().Filter, Is.EqualTo(new Dictionary<string, string> { ["CheckA"] = "false" }));
+        }
+
+        [Test]
+        public async Task チェックが空の条件だけなら全部読んでメモリで絞りどの行も合わない()
+        {
+            var items = await ListAsync("Customer", new FieldValueMatchCondition { SearchTargetVariable = "Active.Value", Comparison = MatchComparison.Equal, Value = new Codeer.LowCode.Blazor.Repository.NullValue() });
+
+            Assert.That(RowRequests(FakeHarness.CustomersId).Single().Filter, Is.Empty);
+            Assert.That(items, Is.Empty);
         }
 
         [Test]
@@ -223,20 +254,18 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         {
             _h.Fake.Override(e => e.Action == "get", _ => FakePleasanter.Json(System.Net.HttpStatusCode.OK,
                 "{\"StatusCode\":200,\"Response\":{\"Offset\":0,\"PageSize\":1,\"TotalCount\":0,\"Data\":[]}}"), 2);
-            var update = await _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "update \"Customers\" set \"Title\"=@p0 where \"ResultId\"=@pid0", new() { ["@p0"] = "x", ["@pid0"] = 5L });
-            var delete = await _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "delete from \"Customers\" where \"ResultId\"=@pid0", new() { ["@pid0"] = 5L });
-            Assert.That((update, delete), Is.EqualTo((0, 0)));
+            var update = await _h.Connector.UpdateAsync("Customers", "ResultId", 5m, ("Title", "x"));
+            await _h.Connector.DeleteAsync("Customers", "ResultId", 5m);
+            Assert.That(update, Is.False);
             Assert.That(_h.Fake.WriteRequests, Is.Empty);
         }
 
         [Test]
         public async Task 作成は拡張の列を入れ物に入れて送り作った行のIdを返す()
         {
-            var id = await _h.Accessor.InsertAsync(TestDesign.DataSourceName,
-                "insert into \"Customers\"(\"Title\",\"ClassA\",\"NumA\",\"CheckA\") values(@p0,@p1,@p2,@p3) returning \"ResultId\"",
-                new() { ["@p0"] = "新規", ["@p1"] = "K-9", ["@p2"] = 3m, ["@p3"] = true });
+            var id = await _h.Connector.InsertAsync("Customers", "ResultId", ("Title", "新規"), ("ClassA", "K-9"), ("NumA", 3m), ("CheckA", true));
 
-            Assert.That(id?.ToString(), Is.EqualTo("1001"));
+            Assert.That(id, Is.EqualTo("1001"));
             var body = _h.Fake.WriteRequests.Single().Json;
             Assert.That(body["Title"]!.GetValue<string>(), Is.EqualTo("新規"));
             Assert.That(body["ClassHash"]!["ClassA"]!.GetValue<string>(), Is.EqualTo("K-9"));
@@ -248,12 +277,9 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         public async Task 作成ではキー以外の読み取り専用の列に値があっても送らない()
         {
             //レコードのコピーは作成日時などを表示しているフィールドの値も写して作成に乗せる。プリザンターが自分で決める列なので送らない
-            await _h.Accessor.InsertAsync(TestDesign.DataSourceName,
-                "insert into \"Customers\"(\"Title\",\"Ver\",\"Creator\",\"Updator\",\"CreatedTime\",\"UpdatedTime\") values(@p0,@p1,@p2,@p3,@p4,@p5) returning \"ResultId\"",
-                new() { ["@p0"] = "コピー", ["@p1"] = 3m, ["@p2"] = 7m, ["@p3"] = 8m, ["@p4"] = new DateTime(2020, 1, 2, 3, 4, 5), ["@p5"] = new DateTime(2021, 1, 2, 3, 4, 5) });
-            await _h.Accessor.InsertAsync(TestDesign.DataSourceName,
-                "insert into \"Tasks\"(\"Title\",\"WorkValue\",\"ProgressRate\",\"RemainingWorkValue\") values(@p0,@p1,@p2,@p3) returning \"IssueId\"",
-                new() { ["@p0"] = "コピー", ["@p1"] = 10m, ["@p2"] = 20m, ["@p3"] = 99m });
+            await _h.Connector.InsertAsync("Customers", "ResultId", ("Title", "コピー"), ("Ver", 3m), ("Creator", 7m), ("Updator", 8m),
+                ("CreatedTime", new DateTime(2020, 1, 2, 3, 4, 5)), ("UpdatedTime", new DateTime(2021, 1, 2, 3, 4, 5)));
+            await _h.Connector.InsertAsync("Tasks", "IssueId", ("Title", "コピー"), ("WorkValue", 10m), ("ProgressRate", 20m), ("RemainingWorkValue", 99m));
 
             var bodies = _h.Fake.WriteRequests.Select(e => e.Json).ToList();
             Assert.That(bodies, Has.Count.EqualTo(2));
@@ -267,8 +293,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         [TestCase("Tasks", "IssueId")]
         public void 作成でキーに値があればエラー(string table, string key)
         {
-            var e = Assert.ThrowsAsync<PleasanterException>(() => _h.Accessor.InsertAsync(TestDesign.DataSourceName,
-                $"insert into \"{table}\"(\"Title\",\"{key}\") values(@p0,@p1) returning \"{key}\"", new() { ["@p0"] = "x", ["@p1"] = 5L }))!;
+            var e = Assert.ThrowsAsync<PleasanterException>(() => _h.Connector.InsertAsync(table, key, ("Title", "x"), (key, 5m)))!;
             Assert.That(e.Message, Does.Contain("read-only"));
             Assert.That(_h.Fake.WriteRequests, Is.Empty);
         }
@@ -283,8 +308,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         public void 更新で読み取り専用の列を書くとエラー(string table, string key, string column, object? value)
         {
             //値が null (空にする) でもエラー
-            var e = Assert.ThrowsAsync<PleasanterException>(() => _h.Accessor.ExecuteAsync(TestDesign.DataSourceName,
-                $"update \"{table}\" set \"{column}\"=@p0 where \"{key}\"=@pid0", new() { ["@p0"] = value, ["@pid0"] = 1L }))!;
+            var e = Assert.ThrowsAsync<PleasanterException>(() => _h.Connector.UpdateAsync(table, key, 1m, (column, value)))!;
             Assert.That(e.Message, Does.Contain("read-only"));
             Assert.That(_h.Fake.WriteRequests, Is.Empty);
         }
@@ -293,12 +317,18 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         [TestCase("select \"ResultId\" from \"Customers\" where \"Title\" like @p0 escape '\\'")]
         [TestCase("select \"ResultId\" from \"Customers\" where lower(\"Title\") = @p0")]
         [TestCase("select * from \"Customers\" c inner join \"Orders\" o on c.\"ResultId\" = o.\"ClassA\"")]
-        public void 読み替えられないSQLはエラー(string sql)
-            => Assert.ThrowsAsync<PleasanterException>(() => _h.Accessor.QueryAsync(TestDesign.DataSourceName, sql, new() { ["@p0"] = new ParamAndRawDbTypeName { Value = "%a" } }));
+        public void SQLは受け付けない(string sql)
+        {
+            //コネクターのデータソースは SQL のデータソースではない (コネクターを渡した DbAccessor が断る。プリザンターに届かない)
+            Assert.ThrowsAsync<LowCodeException>(() => _h.Accessor.QueryAsync(TestDesign.DataSourceName, sql, new() { ["@p0"] = new ParamAndRawDbTypeName { Value = "%a" } }));
+            Assert.That(_h.Fake.Requests, Is.Empty);
+        }
 
         [Test]
         public void SQLの直接実行はできない()
-            => Assert.That(Assert.ThrowsAsync<PleasanterException>(() => _h.Accessor.ExecuteSqlCommandAsync(TestDesign.DataSourceName, new DbSqlCommand { CommandText = "delete from \"Customers\"" }))!.Message,
-                Does.Contain("StoredProcedure"));
+        {
+            Assert.ThrowsAsync<LowCodeException>(() => _h.Accessor.ExecuteSqlCommandAsync(TestDesign.DataSourceName, new DbSqlCommand { CommandText = "delete from \"Customers\"" }));
+            Assert.That(_h.Fake.Requests, Is.Empty);
+        }
     }
 }

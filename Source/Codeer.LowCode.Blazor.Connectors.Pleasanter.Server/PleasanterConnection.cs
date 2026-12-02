@@ -222,7 +222,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
 
         /// <summary>
         /// 添付の中身を読む (api/binaries/{guid}/get)。読み出しなのでやり直す。API キーの利用者はテナント内のどの添付も読めるので、
-        /// 呼ぶ前にレコードと列の添付であることを確かめておく (<see cref="PleasanterDbAccessor.GetAttachmentAsync"/>)。
+        /// 呼ぶ前にレコードと列の添付であることを確かめておく (<see cref="PleasanterAttachments.GetAttachmentAsync"/>)。
         /// 無ければ NotFound の PleasanterException。
         /// </summary>
         internal async Task<Binary> GetBinaryAsync(string guid)

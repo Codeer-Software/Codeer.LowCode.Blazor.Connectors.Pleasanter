@@ -1,6 +1,6 @@
 namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
 {
-    /// <summary>プリザンターの添付 1 つ (<see cref="PleasanterDbAccessor.GetAttachmentAsync"/> の結果)。</summary>
+    /// <summary>プリザンターの添付 1 つ (<see cref="PleasanterAttachments.GetAttachmentAsync"/> の結果)。</summary>
     public sealed class PleasanterAttachmentFile
     {
         internal PleasanterAttachmentFile(string fileName, byte[] content)

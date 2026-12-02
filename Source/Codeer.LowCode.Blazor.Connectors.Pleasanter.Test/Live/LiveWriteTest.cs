@@ -126,14 +126,11 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
         [Test]
         public async Task 読み取り専用の列は更新できず作成ではキーだけ指定できない()
         {
-            var e = Assert.ThrowsAsync<PleasanterException>(() => _h.Accessor.ExecuteAsync(TestDesign.DataSourceName,
-                "update \"Customers\" set \"Ver\"=@p0 where \"ResultId\"=@pid0", new() { ["@p0"] = 5m, ["@pid0"] = LiveFixture.Customers["c1"] }))!;
+            var e = Assert.ThrowsAsync<PleasanterException>(() => _h.Connector.UpdateAsync("Customers", "ResultId", (decimal)LiveFixture.Customers["c1"], ("Ver", 5m)))!;
             Assert.That(e.Message, Does.Contain("read-only"));
-            var updateTime = Assert.ThrowsAsync<PleasanterException>(() => _h.Accessor.ExecuteAsync(TestDesign.DataSourceName,
-                "update \"Customers\" set \"CreatedTime\"=@p0 where \"ResultId\"=@pid0", new() { ["@p0"] = new DateTime(2020, 1, 1), ["@pid0"] = LiveFixture.Customers["c1"] }))!;
+            var updateTime = Assert.ThrowsAsync<PleasanterException>(() => _h.Connector.UpdateAsync("Customers", "ResultId", (decimal)LiveFixture.Customers["c1"], ("CreatedTime", new DateTime(2020, 1, 1))))!;
             Assert.That(updateTime.Message, Does.Contain("read-only"));
-            var insert = Assert.ThrowsAsync<PleasanterException>(() => _h.Accessor.InsertAsync(TestDesign.DataSourceName,
-                "insert into \"Customers\"(\"Title\",\"ResultId\") values(@p0,@p1) returning \"ResultId\"", new() { ["@p0"] = "x", ["@p1"] = 999999L }))!;
+            var insert = Assert.ThrowsAsync<PleasanterException>(() => _h.Connector.InsertAsync("Customers", "ResultId", ("Title", "x"), ("ResultId", 999999m)))!;
             Assert.That(insert.Message, Does.Contain("read-only"));
             var c1 = (await LiveFixture.GetRecordAsync(LiveFixture.CustomersId, LiveFixture.Customers["c1"]))!;
             Assert.That(c1["CreatedTime"]!.GetValue<string>(), Does.Not.StartWith("2020-01-01"));
@@ -143,10 +140,9 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
         public async Task 作成ではキー以外の読み取り専用の列の値を送らずプリザンターが決める()
         {
             var old = new DateTime(2020, 1, 2, 3, 4, 5);
-            var id = await _h.Accessor.InsertAsync(TestDesign.DataSourceName,
-                "insert into \"Customers\"(\"Title\",\"Ver\",\"Creator\",\"Updator\",\"CreatedTime\",\"UpdatedTime\") values(@p0,@p1,@p2,@p3,@p4,@p5) returning \"ResultId\"",
-                new() { ["@p0"] = "読み取り専用の値つき", ["@p1"] = 9m, ["@p2"] = 999999m, ["@p3"] = 999999m, ["@p4"] = old, ["@p5"] = old });
-            var resultId = long.Parse(id!.ToString()!, CultureInfo.InvariantCulture);
+            var id = await _h.Connector.InsertAsync("Customers", "ResultId", ("Title", "読み取り専用の値つき"), ("Ver", 9m), ("Creator", 999999m), ("Updator", 999999m),
+                ("CreatedTime", old), ("UpdatedTime", old));
+            var resultId = long.Parse(id, CultureInfo.InvariantCulture);
             var row = (await LiveFixture.GetRecordAsync(LiveFixture.CustomersId, resultId))!;
             Assert.That(row["Title"]!.GetValue<string>(), Is.EqualTo("読み取り専用の値つき"));
             Assert.That(row["Ver"]!.GetValue<decimal>(), Is.EqualTo(1m));
@@ -157,12 +153,10 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
             AssertSucceeded(await DeleteAsync("Customer", resultId.ToString(CultureInfo.InvariantCulture)));
 
             //期限付きテーブルの残作業量は作業量と進捗率から計算される
-            var taskId = await _h.Accessor.InsertAsync(TestDesign.DataSourceName,
-                "insert into \"Tasks\"(\"Title\",\"WorkValue\",\"ProgressRate\",\"RemainingWorkValue\") values(@p0,@p1,@p2,@p3) returning \"IssueId\"",
-                new() { ["@p0"] = "残作業量つき", ["@p1"] = 10m, ["@p2"] = 20m, ["@p3"] = 99m });
-            var task = (await LiveFixture.GetRecordAsync(LiveFixture.TasksId, long.Parse(taskId!.ToString()!, CultureInfo.InvariantCulture)))!;
+            var taskId = await _h.Connector.InsertAsync("Tasks", "IssueId", ("Title", "残作業量つき"), ("WorkValue", 10m), ("ProgressRate", 20m), ("RemainingWorkValue", 99m));
+            var task = (await LiveFixture.GetRecordAsync(LiveFixture.TasksId, long.Parse(taskId, CultureInfo.InvariantCulture)))!;
             Assert.That(task["RemainingWorkValue"]!.GetValue<decimal>(), Is.EqualTo(8m));
-            AssertSucceeded(await DeleteAsync("Task", taskId.ToString()!));
+            AssertSucceeded(await DeleteAsync("Task", taskId));
         }
 
         [Test]
@@ -181,18 +175,17 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
         }
 
         [Test]
-        public async Task 削除した行は読めず無い行の更新と削除は0件()
+        public async Task 削除した行は読めず無い行の更新と削除は何もしない()
         {
             var created = await AddAsync("Customer", e => e.Fields["Name"] = new TextFieldData { Value = "消す" });
             AssertSucceeded(created);
             AssertSucceeded(await DeleteAsync("Customer", created.DestinationId));
             Assert.That(await LiveFixture.GetRecordAsync(LiveFixture.CustomersId, long.Parse(created.DestinationId, CultureInfo.InvariantCulture)), Is.Null);
 
-            var update = await _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "update \"Customers\" set \"Title\"=@p0 where \"ResultId\"=@pid0",
-                new() { ["@p0"] = "x", ["@pid0"] = long.Parse(created.DestinationId, CultureInfo.InvariantCulture) });
-            var delete = await _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "delete from \"Customers\" where \"ResultId\"=@pid0",
-                new() { ["@pid0"] = long.Parse(created.DestinationId, CultureInfo.InvariantCulture) });
-            Assert.That((update, delete), Is.EqualTo((0, 0)));
+            var deletedId = decimal.Parse(created.DestinationId, CultureInfo.InvariantCulture);
+            Assert.That(await _h.Connector.UpdateAsync("Customers", "ResultId", deletedId, ("Title", "x")), Is.False);
+            //無い行の削除は何もしない (例外にならない)
+            await _h.Connector.DeleteAsync("Customers", "ResultId", deletedId);
         }
 
         [Test]
@@ -200,10 +193,11 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
         {
             //注文のサイトの行の ID を顧客の表として更新・削除しても、顧客のサイトの行ではないので 0 件 (レコードの URL は別のサイトの行でも通るため、先に確かめる)
             var orderId = LiveFixture.Orders["o1"];
-            var update = await _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "update \"Customers\" set \"Title\"=@p0 where \"ResultId\"=@pid0", new() { ["@p0"] = "壊す", ["@pid0"] = orderId });
-            var delete = await _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "delete from \"Customers\" where \"ResultId\"=@pid0", new() { ["@pid0"] = orderId });
+            var update = await _h.Connector.UpdateAsync("Customers", "ResultId", (decimal)orderId, ("Title", "壊す"));
+            await _h.Connector.DeleteAsync("Customers", "ResultId", (decimal)orderId);
 
-            Assert.That((update, delete), Is.EqualTo((0, 0)));
+            Assert.That(update, Is.False);
+            //削除もされていない
             var row = (await LiveFixture.GetRecordAsync(LiveFixture.OrdersId, orderId))!;
             Assert.That(row["Title"]!.GetValue<string>(), Is.EqualTo("注文1"));
         }
@@ -218,6 +212,8 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
             var locking = Field<OptimisticLockingFieldData>(read, SystemFieldNames.OptimisticLocking)!;
             Assert.That(locking.GetValue(), Is.InstanceOf<DateTime>());
 
+            //更新日時は秒まで (API が秒までしか返さない)。読んだのと同じ秒のうちの更新は更新日時が変わらず、古い値でも一致してしまうので、秒が変わるのを待ってから更新する
+            await Task.Delay(1100);
             var ok = await UpdateAsync("CustomerLocked", id, e =>
             {
                 e.Fields["Name"] = new TextFieldData { Value = "ロック 1" };
@@ -262,11 +258,15 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
         }
 
         [Test]
-        public async Task 一括の追加は1件ずつ作る()
+        public async Task 複数の行は1件ずつ作る()
         {
-            var count = await _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "insert into \"Orders\" (\"Title\",\"NumA\") values (@p0,@p1),(@p2,@p3)",
-                new() { ["@p0"] = "一括1", ["@p1"] = 1m, ["@p2"] = "一括2", ["@p3"] = 2m });
-            Assert.That(count, Is.EqualTo(2));
+            //本体はコネクターのデータソースに一括の追加をしない (1 行ずつ足す)
+            var ids = new[]
+            {
+                await _h.Connector.InsertAsync("Orders", "ResultId", ("Title", "一括1"), ("NumA", 1m)),
+                await _h.Connector.InsertAsync("Orders", "ResultId", ("Title", "一括2"), ("NumA", 2m)),
+            };
+            Assert.That(ids.Distinct().Count(), Is.EqualTo(2));
             var created = (await _h.IO.GetListAsync(new SearchCondition("Order") { Condition = Value("Note.Value", MatchComparison.Like, "一括") }, 0)).Items;
             Assert.That(created, Has.Count.EqualTo(2));
             foreach (var item in created) AssertSucceeded(await DeleteAsync("Order", Id(item)));

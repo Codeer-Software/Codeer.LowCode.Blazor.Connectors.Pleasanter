@@ -6,7 +6,7 @@ using Codeer.LowCode.Blazor.Repository;
 namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Harness
 {
     /// <summary>
-    /// 偽物のプリザンター (<see cref="FakePleasanter"/>) + 本物のコネクター + 本体の ModuleDataIO。本体が組み立てる SQL がどんな View の要求になるかを確かめる。
+    /// 偽物のプリザンター (<see cref="FakePleasanter"/>) + 本物のコネクター + 本体の ModuleDataIO。本体が渡す問い合わせがどんな View の要求になるかを確かめる。
     /// サイト ID: Customers = 11 / Orders = 12 / Tasks = 13 / Many = 14。
     /// </summary>
     public sealed class FakeHarness
@@ -18,22 +18,24 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Harness
 
         public FakePleasanter Fake { get; } = new();
         public List<TimeSpan> Delays { get; } = new();
-        public RecordingDbAccessor Inner { get; } = new();
         internal PleasanterConnection Connection { get; }
-        public PleasanterDbAccessor Accessor { get; }
+        public PleasanterConnector Connector { get; }
+        //本体に渡すアクセサ (プリザンターのデータソースはコネクター、それ以外は記録するだけ)
+        public RecordingDbAccessor Accessor { get; }
         public DesignData Design { get; }
         public ModuleDataIO IO { get; }
 
-        /// <param name="editAccessor">コネクターの作り方を替えるとき (表の定義の出所を渡すなど)。</param>
+        /// <param name="createConnector">コネクターの作り方を替えるとき (表の定義の出所を渡すなど)。</param>
         public FakeHarness(Action<PleasanterConnectionSettings>? edit = null, Action<DesignData>? editDesign = null,
-            Func<RecordingDbAccessor, PleasanterConnection, PleasanterDbAccessor>? editAccessor = null)
+            Func<PleasanterConnection, PleasanterConnector>? createConnector = null)
         {
             Fake.Sites[CustomersId] = TestDesign.SiteData(CustomersId, "Results", TestDesign.CustomersSettings());
             Fake.Sites[OrdersId] = TestDesign.SiteData(OrdersId, "Results", TestDesign.OrdersSettings(CustomersId));
             Fake.Sites[TasksId] = TestDesign.SiteData(TasksId, "Issues", TestDesign.TasksSettings(CustomersId));
             Fake.Sites[ManyId] = TestDesign.SiteData(ManyId, "Results", TestDesign.ManySettings());
             Connection = CreateConnection(Fake, Delays, edit);
-            Accessor = editAccessor?.Invoke(Inner, Connection) ?? new PleasanterDbAccessor(Inner, new[] { Connection });
+            Connector = createConnector?.Invoke(Connection) ?? new PleasanterConnector(Connection);
+            Accessor = new RecordingDbAccessor { Connectors = [Connector] };
             Design = TestDesign.CreateDesign(editDesign);
             IO = new ModuleDataIO(Design, new TestDesign.Auth(), Accessor, null!);
         }

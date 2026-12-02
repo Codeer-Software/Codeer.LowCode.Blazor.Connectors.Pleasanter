@@ -139,6 +139,15 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             }
         }
 
+        /// <summary>
+        /// 結合の相手の列の種類の値にする (<see cref="TryConvert"/>)。文字にして比べる結合 (asText) では、文字を数にしたときに形が変わる値 ("01" → 1) は結ばない。
+        /// </summary>
+        internal static bool TryConvertJoinKey(PleasanterColumnKind kind, object value, bool asText, out object converted)
+        {
+            if (!TryConvert(kind, value, out converted)) return false;
+            return !asText || kind != PleasanterColumnKind.Number || value is not string text || FormatNumber((decimal)converted) == text;
+        }
+
         static bool TryParseDateTime(string text, out DateTime value)
         {
             value = default;

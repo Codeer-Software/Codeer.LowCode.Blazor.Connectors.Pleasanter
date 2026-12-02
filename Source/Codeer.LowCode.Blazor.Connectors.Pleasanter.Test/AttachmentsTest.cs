@@ -46,8 +46,8 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
 
         static string Base64(string text) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text));
 
-        Task<int> UpdateAsync(object? value)
-            => _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "update \"Customers\" set \"AttachmentsA\"=@p0 where \"ResultId\"=@pid0", new() { ["@p0"] = value, ["@pid0"] = 1L });
+        async Task<int> UpdateAsync(object? value)
+            => await _h.Connector.UpdateAsync("Customers", "ResultId", 1m, ("AttachmentsA", value)) ? 1 : 0;
 
         void Binary(string guid, long referenceId, string content, string fileName = "a.txt")
             => _h.Fake.Override(e => e.Path == $"/api/binaries/{guid}/get",
@@ -126,8 +126,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
             var value = new JsonArray(
                 new JsonObject { ["Name"] = "c.txt", ["ContentType"] = "text/plain", ["Base64"] = Base64("ccc") },
                 new JsonObject { ["Guid"] = G1, ["Deleted"] = true }).ToJsonString();
-            await _h.Accessor.InsertAsync(TestDesign.DataSourceName, "insert into \"Customers\"(\"Title\",\"AttachmentsA\") values(@p0,@p1) returning \"ResultId\"",
-                new() { ["@p0"] = "新規", ["@p1"] = value });
+            await _h.Connector.InsertAsync("Customers", "ResultId", ("Title", "新規"), ("AttachmentsA", value));
 
             var body = _h.Fake.WriteRequests.Single().Json;
             Assert.That(body["AttachmentsHash"]!["AttachmentsA"]!.ToJsonString(), Is.EqualTo(new JsonArray(
@@ -165,7 +164,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         // ---------------------------------------------------------------- ダウンロード
 
         Task<PleasanterAttachmentFile?> DownloadAsync(string? module = "Customer", string? id = "1", string? field = "Files", string? guid = G1)
-            => _h.Accessor.GetAttachmentAsync(_h.IO, _h.Design, module, id, field, guid);
+            => PleasanterAttachments.GetAttachmentAsync(_h.Accessor, _h.IO, _h.Design, module, id, field, guid);
 
         [Test]
         public async Task ダウンロードはレコードの名前と中身を返す()
@@ -223,14 +222,14 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
                 module.Fields.Add(new PleasanterAttachmentsFieldDesign { Name = "Files", DbColumn = "AttachmentsA" });
                 ((IEditableModuleDesign)d.Modules).Add(module);
             });
-            Assert.That(await h.Accessor.GetAttachmentAsync(h.IO, h.Design, "Local", "1", "Files", G1), Is.Null);
-            Assert.That(h.Inner.Calls, Is.Empty);
+            Assert.That(await PleasanterAttachments.GetAttachmentAsync(h.Accessor, h.IO, h.Design, "Local", "1", "Files", G1), Is.Null);
+            Assert.That(h.Accessor.Calls, Is.Empty);
         }
 
         // ---------------------------------------------------------------- 権限 (本体の ModuleDataIO の権限がダウンロードと保存に効く)
 
         //Customer の Files に PermissionField を付ける: 行の Name が readableName のときだけ読める・unwritableName 以外のときだけ書ける。
-        //書き込みの条件は本体が SQL (行の存在) で確かめる。偽物は View の条件で絞らないので、メモリで評価する <> にしてある
+        //書き込みの条件は本体が更新の命令の条件 (Where) に載せ、コネクターが行の存在で確かめる。偽物は View の条件で絞らないので、メモリで評価する <> にしてある
         void UsePermission(string? readableName, string? unwritableName)
         {
             var rows = _h.Fake.Rows;
@@ -307,9 +306,11 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
             ((JsonArray)settings["EditorColumnHash"]!["General"]!).Add("AttachmentsA");
             foreach (var (siteId, list) in rows) _h.Fake.Rows[siteId] = list;
             _h.Fake.Rows[FakeHarness.CustomersId].Single()["CheckHash"] = new JsonObject { ["CheckA"] = deleted };
+            //削除済みの除外はチェックの条件としてプリザンターに任せる (偽物にも絞らせる)
+            _h.Fake.ApplyCheckFilters = true;
             Binary(G1, 1, "abc");
 
-            var file = await _h.Accessor.GetAttachmentAsync(_h.IO, _h.Design, "SoftCustomer", "1", "Files", G1);
+            var file = await PleasanterAttachments.GetAttachmentAsync(_h.Accessor, _h.IO, _h.Design, "SoftCustomer", "1", "Files", G1);
             Assert.That(file != null, Is.EqualTo(found));
         }
     }

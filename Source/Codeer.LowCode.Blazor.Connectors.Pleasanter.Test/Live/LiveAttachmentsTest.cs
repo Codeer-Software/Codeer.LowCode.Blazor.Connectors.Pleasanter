@@ -181,19 +181,19 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
                 var guid = Files(await ReadAsync(h, readable)).Single().Guid;
                 var otherGuid = Files(await ReadAsync(h, other)).Single().Guid;
 
-                var file = await h.Accessor.GetAttachmentAsync(h.IO, h.Design, "Doc", readable, "Files", guid);
+                var file = await PleasanterAttachments.GetAttachmentAsync(h.Accessor, h.IO, h.Design, "Doc", readable, "Files", guid);
                 Assert.That(file!.FileName, Is.EqualTo("資料.txt"));
                 Assert.That(Encoding.UTF8.GetString(file.Content), Is.EqualTo("中身です"));
 
-                Assert.That(await h.Accessor.GetAttachmentAsync(h.IO, h.Design, "Doc", readable, "Files", "0123456789abcdef0123456789abcdef"), Is.Null, "無い Guid");
-                Assert.That(await h.Accessor.GetAttachmentAsync(h.IO, h.Design, "Doc", readable, "Files", otherGuid), Is.Null, "ほかのレコードの Guid");
-                Assert.That(await h.Accessor.GetAttachmentAsync(h.IO, h.Design, "Doc", readable, "Files2", guid), Is.Null, "ほかのフィールド");
-                Assert.That(await h.Accessor.GetAttachmentAsync(h.IO, h.Design, "Doc", readable, "FilesText", guid), Is.Null, "添付のフィールドでない");
-                Assert.That(await h.Accessor.GetAttachmentAsync(h.IO, h.Design, "Local", readable, "Files", guid), Is.Null, "プリザンターでないモジュール");
+                Assert.That(await PleasanterAttachments.GetAttachmentAsync(h.Accessor, h.IO, h.Design, "Doc", readable, "Files", "0123456789abcdef0123456789abcdef"), Is.Null, "無い Guid");
+                Assert.That(await PleasanterAttachments.GetAttachmentAsync(h.Accessor, h.IO, h.Design, "Doc", readable, "Files", otherGuid), Is.Null, "ほかのレコードの Guid");
+                Assert.That(await PleasanterAttachments.GetAttachmentAsync(h.Accessor, h.IO, h.Design, "Doc", readable, "Files2", guid), Is.Null, "ほかのフィールド");
+                Assert.That(await PleasanterAttachments.GetAttachmentAsync(h.Accessor, h.IO, h.Design, "Doc", readable, "FilesText", guid), Is.Null, "添付のフィールドでない");
+                Assert.That(await PleasanterAttachments.GetAttachmentAsync(h.Accessor, h.IO, h.Design, "Local", readable, "Files", guid), Is.Null, "プリザンターでないモジュール");
 
                 var limited = Harness(readableTitle: "読める");
-                Assert.That(await limited.Accessor.GetAttachmentAsync(limited.IO, limited.Design, "Doc", readable, "Files", guid), Is.Not.Null, "読めるレコード");
-                Assert.That(await limited.Accessor.GetAttachmentAsync(limited.IO, limited.Design, "Doc", other, "Files", otherGuid), Is.Null, "読めないレコード");
+                Assert.That(await PleasanterAttachments.GetAttachmentAsync(limited.Accessor, limited.IO, limited.Design, "Doc", readable, "Files", guid), Is.Not.Null, "読めるレコード");
+                Assert.That(await PleasanterAttachments.GetAttachmentAsync(limited.Accessor, limited.IO, limited.Design, "Doc", other, "Files", otherGuid), Is.Null, "読めないレコード");
             }
             finally
             {

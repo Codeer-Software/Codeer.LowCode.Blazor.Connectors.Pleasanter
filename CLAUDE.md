@@ -18,31 +18,31 @@ NuGet パッケージ `Codeer.LowCode.Blazor.Connectors.Pleasanter.Server` / `Co
 Source/
 ├── Codeer.LowCode.Blazor.Connectors.Pleasanter.slnx
 ├── Codeer.LowCode.Blazor.Connectors.Pleasanter.Server/   # サーバー側ライブラリ (WPF・ASP.NET に依存しない)
-│   ├── PleasanterDbAccessor.cs          # IDbAccessor のデコレータ (公開の入口)。書き込み (作成・更新・削除) の組み立てもここ
+│   ├── PleasanterConnector.cs           # 本体の IDataSourceConnector / IDataSourceProcedureConnector の実装 (公開の入口)。書き込み (作成・更新・削除) の組み立て・拡張 SQL の呼び出しもここ
 │   ├── PleasanterConnection.cs          # 接続 1 つ: 送信 (再試行・エラー分類)・定義 (getsite)・一覧の読み出し・書き込み・ブラウザのセッションの確認 (VerifySessionAsync)
 │   ├── PleasanterSessionResult.cs       # VerifySessionAsync の結果 (Authenticated / Unauthenticated / Failed) と本人 (PleasanterIdentity)
 │   ├── PleasanterConnectionSettings.cs  # ConnectionString "Provider=Pleasanter;..." の読み取り
 │   ├── PleasanterTableDefinition.cs     # getsite のサイトの設定 → 表と列の定義 (列の種類・読み取り専用の判定・選択肢とリンク)
 │   ├── PleasanterMetadataFile.cs        # 定義を保存したファイル (デザインのプロジェクトのサーバー専用ファイル。デザイナと Web アプリが読む)
-│   ├── SqlTranslator.cs                 # 本体の SQL → 読み出し・集計・書き込みの計画 (条件の構文木 FilterNode)
-│   ├── SqlPlans.cs                      # 計画と条件の構文木の型
+│   ├── QueryPlanner.cs                  # 本体の部品 (ConnectorSelectQuery / ConnectorAggregateQuery / 条件の木) → 読み出し・集計の計画 (条件の構文木 FilterNode)
+│   ├── QueryPlans.cs                    # 計画と条件の構文木の型
 │   ├── PleasanterView.cs                # 条件の構文木 → View (ColumnFilterHash / ColumnFilterSearchTypes) と、読んだ行のメモリでの評価
 │   ├── QueryExecutor.cs                 # 計画の実行 (値を集める条件の読み替え・ページ・メモリでの絞り込み / 並び / 集計・結合)
 │   ├── PleasanterValues.cs              # 値の変換 (プリザンターの JSON ⇔ .NET・比較)
-│   ├── PleasanterAttachments.cs         # 添付の列の値 (JSON) の読み解き: 書き込みの値 → 足すファイル・消す Guid / 読んだ値のファイルの Guid
-│   ├── PleasanterAttachmentFile.cs      # 添付のダウンロード (PleasanterDbAccessor.GetAttachmentAsync) の結果
+│   ├── PleasanterAttachments.cs         # 添付: ダウンロード (GetAttachmentAsync・公開) と、列の値 (JSON) の読み解き: 書き込みの値 → 足すファイル・消す Guid / 読んだ値のファイルの Guid
+│   ├── PleasanterAttachmentFile.cs      # 添付のダウンロード (PleasanterAttachments.GetAttachmentAsync) の結果
 │   └── PleasanterException.cs
 ├── Codeer.LowCode.Blazor.Connectors.Pleasanter/          # 画面のフィールド (Razor クラスライブラリ・net8.0)。.Server と互いに参照しない (値は JSON の文字で渡る)
 │   ├── PleasanterAttachmentsField*.cs / PleasanterAttachmentsFieldComponent.razor   # 添付のフィールド (デザイン・データ・実行時・コンポーネントの 4 つ)
 │   └── PleasanterFieldsInitializer.cs   # Initialize() = このアセンブリを読み込む (本体は読み込み済みのアセンブリからフィールドの型を探す)
-├── Codeer.LowCode.Blazor.Connectors.Pleasanter.Designer/ # デザイナ用 (WPF)。SpecDocs の登録・メタ情報の更新メニュー・デザイナ用の IDbAccessor
-│   ├── PleasanterDesignerInitializer.cs # Initialize(env) = SpecDocs の登録・添付のフィールドをツールボックスに出す / Setup(env) = Tools のメニュー (メタ情報の更新) / CreateDbAccessor (定義はプロジェクトのメタ情報のファイルから読む)
+├── Codeer.LowCode.Blazor.Connectors.Pleasanter.Designer/ # デザイナ用 (WPF)。SpecDocs の登録・メタ情報の更新メニュー・デザイナ用のコネクター (DbAccessor の Connectors に渡す)
+│   ├── PleasanterDesignerInitializer.cs # Initialize(env) = SpecDocs の登録・添付のフィールドをツールボックスに出す / Setup(env) = Tools のメニュー (メタ情報の更新) / CreateConnectors (定義はプロジェクトのメタ情報のファイルから読む)
 │   └── SpecDocs/Pleasanter.md           # AI がプリザンターのモジュールを設計するための仕様 (デザイン側のことだけを書く)
 ├── Codeer.LowCode.Blazor.Connectors.Pleasanter.Test/     # NUnit。HTTP の偽物 (Harness/FakePleasanter) の単体テストと、実物のプリザンターを相手にした結合テスト (Live/)
 └── Example/                                              # サンプル (パッケージにしない)。動かし方は Docs/Example.md
     ├── LowCodeApp.Designer/         # コネクターを組み込んだデザイナ (WPF・net8)。結線の見本 (App.xaml.cs / DbAccessorFactory.cs)。Design の AppUser のため Extras.Designer も組み込む
     ├── LowCodeApp.Server/ LowCodeApp.Client/ LowCodeApp.Client.Shared/   # Web アプリ (net10)。Starter の Cookie ホストを書き出したもの (FileMaker 版の Example と同じ)
-    │                                # テンプレートとの違い: DataService.cs の PleasanterDbAccessor の 2 行 (表の定義は配られたデザインのメタ情報のファイル)・.Server の ProjectReference・appsettings (Main = SQLite / Pleasanter)・SSO (下記)・
+    │                                # テンプレートとの違い: DataService.cs の DbAccessor の Connectors に PleasanterConnector を渡す結線 (表の定義は配られたデザインのメタ情報のファイル)・.Server の ProjectReference・appsettings (Main = SQLite / Pleasanter)・SSO (下記)・
     │                                # 添付のダウンロードの Controller (Controllers/PleasanterAttachmentsController.cs)・画面のフィールドのパッケージの参照と PleasanterFieldsInitializer.Initialize() (Program.cs と AppInfoService)
     │                                # プリザンターの接続文字列は appsettings に書かない (環境変数 ConnectionStrings__Pleasanter)
     ├── Design/                      # サンプルのデザイン (取引先・案件・作業・取引先別の案件金額・ユーザー)。ServerFiles/pleasanter.Pleasanter.metadata.json はサンプルのサイトから書き出したもの
@@ -69,27 +69,28 @@ PLEASANTER_TEST_APIKEY_FILE=<API キーを書いたファイルのパス> dotnet
   `PLEASANTER_TEST_APIKEY_FILE` (キーを書いたファイルのパス) か `PLEASANTER_TEST_APIKEY`。どちらも無ければ `Live/` は Ignore になる
 - `Live/LiveFixture` が最初にテスト用のサイトを 4 つ作り (`api/items/0/createsite`・名前は `CLBコネクタテスト_..._<日時>`)、行を入れ、最後に消す (`deletesite`)。既存のサイトは触らない。
   テストが途中で落ちて消し損ねたら、名前で探して手で消す
+- `Live/LiveExtendedSqlTest` はプリザンターに拡張 SQL `ClbConnectorTestEcho` と `ClbWhoAmI` (API から使える `Api: true`) が置いてあるときだけ動く (無ければ Ignore)
 - API キーはテナントの管理者 (サイトを作れる利用者) のもの。キーの中身をログ・テストの出力に出さない
 - 偽物だけのテストを流すなら `--filter "FullyQualifiedName!~.Live."` (数秒)。`Live/` は 10 分あまり (行を 230 行ほど 1 件ずつ作る・差分のテストが条件ごとに 2 回読むため)
-- `Live/LiveExtendedSqlTest` はプリザンターに拡張 SQL `ClbConnectorTestEcho` と `ClbWhoAmI` (API から使える `Api: true`) が置いてあるときだけ動く (無ければ Ignore)
 - `.Designer` と `Example/LowCodeApp.Designer` は WPF なので dotnet CLI ではなく VS の MSBuild でビルドする
   (`"C:/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" <csproj> -restore -m:1 -v:m -p:UseSharedCompilation=false`)。
   `Example/LowCodeApp.Server` (net10) は dotnet CLI (`MSBUILDDISABLENODEREUSE=1 dotnet build Example/LowCodeApp.Server -m:1`)
 
-## 設計: プリザンターを IDbAccessor として見せる
+## 設計: 本体のデータソースのコネクター (IDataSourceConnector)
 
-本体の `ModuleDataIO` にデータソースごとに処理を差し替える口は無いが、`IDbAccessor` はホストが実装を渡す公開のインターフェース。
-プリザンター用のデータソースだけを横取りするデコレータ (`PleasanterDbAccessor`) にする。**本体への変更は無い。** (FileMaker 版と同じ形)
+本体の `IDataSourceConnector` (`Codeer.LowCode.Blazor.DataIO.Connectors`) を実装する (`PleasanterConnector`)。
+本体がモジュールの読み書きを表と列の言葉の部品 (行の集合・結合・条件の木・集計・書き込みの命令) に直して渡すので、**このリポは SQL を読まない** (2026-12-01 に載せ替え。前は `IDbAccessor` のデコレータが本体の SQL を読み直していた)。
 
 ```
 ModuleDataIO (認可・インターセプタ・一覧/保存の組み立て = 本体のまま)
-  └─ ModuleDataIOForDb が SQL を組む (データソースは PostgreSQL の方言)
-       └─ PleasanterDbAccessor
-            ├─ プリザンターのデータソース → SqlTranslator (計画) → QueryExecutor / 書き込み → PleasanterConnection (POST api/items/...)
-            └─ それ以外 → 元の IDbAccessor
+  └─ ModuleDataIOForDb: IDbAccessor.GetConnector(データソース名) があればコネクターの経路
+       ├─ プリザンターのデータソース → PleasanterConnector → QueryPlanner (計画) → QueryExecutor / 書き込み → PleasanterConnection (POST api/items/...)
+       └─ それ以外 → DbAccessor の SQL
 ```
 
-結線はホストの 2 行 (`PleasanterConnection.FromDataSources(dataSources)` と `new PleasanterDbAccessor(inner, connections, PleasanterMetadataFile.FromDeployedDesign(designFileDirectory))`)。DI の登録は要らない。
+結線はホストの 1 か所 (`new DbAccessor(dataSources) { Connectors = PleasanterConnection.FromDataSources(dataSources).Select(e => new PleasanterConnector(e, metadataFile)).ToArray() }`。DbAccessor は DbAccess パッケージの型・接続 1 つにコネクター 1 つ)。DI の登録は要らない。このリポのライブラリは DbAccess パッケージを参照しない (参照するのは Example とテスト)。
+コネクターのデータソースへの SQL (ExecuteSqlField の SQL 文・QueryField・`GetConnection`) は本体と DbAccessor が断る (プリザンターに届かない)。
+ExecuteSqlField のストアドプロシージャだけは、本体が「名前で呼ぶ処理」の口 (`IDataSourceProcedureConnector.CallProcedureAsync`) でコネクターに渡す (下の「ExecuteSqlField → 拡張 SQL」)。
 
 ### 設定
 
@@ -99,7 +100,7 @@ ModuleDataIO (認可・インターセプタ・一覧/保存の組み立て = �
 Provider=Pleasanter;Url=https://example.com/pleasanter/;ApiKey=...;Sites=Projects:1200,Customers:1300;MaxRows=10000;TimeoutSeconds=100;EmptyDate=1899-12-30
 ```
 
-- `DataSourceType` は `PostgreSQL` と書く (`GetDataSource` も PostgreSQL を返す)。本体の enum にプリザンターを足さない
+- `DataSourceType` は `Connector` と書く (本体の「SQL のデータソースではない」種別)。プリザンターのデータソースかどうかは接続文字列の `Provider=Pleasanter` で見る
 - `Url`: アプリのルート (仮想ディレクトリまで)。`https://` だけ。`http://` は localhost / 127.0.0.1 だけ許す。クエリ・フラグメント・ユーザー名は不可
 - `ApiKey`: 連携用の利用者の API キー (接続文字列ごと秘密として扱う)
 - `Sites`: `表名:サイトID` の並び。**表名 (モジュールの DbTable) はここで付ける別名**。検証と本番でサイト ID が違ってもデザインは変わらない。ここに無いサイトは触れない。別名は英数字と `_`。重複・不正な ID は設定エラー
@@ -111,8 +112,8 @@ Provider=Pleasanter;Url=https://example.com/pleasanter/;ApiKey=...;Sites=Project
 
 | 型 | 内容 |
 |---|---|
-| `PleasanterDbAccessor(IDbAccessor inner, IEnumerable<PleasanterConnection> connections, PleasanterMetadataFile? metadataFile = null)` | デコレータ。`metadataFile` を渡すと表の定義をそのファイルから読み、プリザンターに取りに行かない (ファイルに無い表はエラー)。null なら表ごとに最初の 1 回 getsite を読む |
-| `PleasanterDbAccessor.GetAttachmentAsync(ModuleDataIO io, DesignData designData, string? moduleName, string? id, string? fieldName, string? guid)` | 添付のフィールドのファイル 1 つを現在の利用者の権限で読む (ホストのダウンロードの Controller が呼ぶ)。読めなければ null (理由は区別しない・例外を投げない)。下の「添付」 |
+| `PleasanterConnector(PleasanterConnection connection, PleasanterMetadataFile? metadataFile = null)` | `IDataSourceConnector` と `IDataSourceProcedureConnector` (拡張 SQL の呼び出し) の実装 (接続 1 つ = データソース 1 つ)。ホストの `DbAccessor` の `Connectors` に渡す。`metadataFile` を渡すと表の定義をそのファイルから読み、プリザンターに取りに行かない (ファイルに無い表はエラー)。null なら表ごとに最初の 1 回 getsite を読む |
+| `PleasanterAttachments.GetAttachmentAsync(IDbAccessor db, ModuleDataIO io, DesignData designData, string? moduleName, string? id, string? fieldName, string? guid)` | 添付のフィールドのファイル 1 つを現在の利用者の権限で読む (ホストのダウンロードの Controller が呼ぶ)。読めなければ null (理由は区別しない・例外を投げない)。下の「添付」 |
 | `PleasanterAttachmentFile` | `GetAttachmentAsync` の結果。`FileName` (レコードの添付の一覧の名前)・`Content` |
 | `PleasanterConnection` | `PleasanterConnection(PleasanterConnectionSettings)` / `static List<PleasanterConnection> FromDataSources(IEnumerable<DataSource>)` (同じ設定には同じ接続) / `Settings` / `VerifySessionAsync(...)` / `DefaultSessionCookiePrefixes` / `DefaultWhoAmISqlName` |
 | `PleasanterConnectionSettings` | `FromDataSource(DataSource)` (プリザンター用でなければ null)・各設定のプロパティ・`ProviderName`・`DefaultEmptyDate` |
@@ -159,9 +160,10 @@ Provider=Pleasanter;Url=https://example.com/pleasanter/;ApiKey=...;Sites=Project
 - 日付だけの列 (`Ymd`) も時刻を持てる (API で時刻を送ると残る。実物で確認)。読むと日付に丸める (DateOnly)
 - 値の読み方: 文字の `""` は null、日付の EmptyDate は null、チェックの値が無ければ false (チェックの列は null を持たない)
 
-### 読み出し: SQL → View とメモリでの評価
+### 読み出し: 条件の木 → View とメモリでの評価
 
-SQL の where を構文木 (`FilterNode`) に読み、**プリザンターの View に正確に写せる条件だけ View に書く。写せない条件は「真」に緩めた View で読み、読んだ行に SQL の条件の全体をメモリで評価する (SQL の 3 値の論理)。**
+本体の条件の木 (`ConnectorCondition`) を構文木 (`FilterNode`) に写し (`QueryPlanner`)、**プリザンターの View に正確に写せる条件だけ View に書く。写せない条件は「真」に緩めた View で読み、読んだ行に条件の全体をメモリで評価する (3 値の論理)。**
+本体は否定を葉まで押し下げ・値の null を畳んでから渡すので、木に not は無い (葉の `IsNot` と逆の比較)。
 
 - 緩めたとき (`ViewFilter.IsExact = false`): 条件に合う行を全部読み (200 行ずつページをたどる・`MaxRows` を超えたらエラー)、メモリで絞り・ページを切る・件数を数える。並びはサーバーの並びのまま (絞るだけなので順は保たれる)
 - 正確なとき: ページ・件数ともサーバー (`Offset` / `PageSize`、件数は `PageSize=1` の `TotalCount`)。1 回の上限 (200 行) より大きいページは、受け取った行数だけ Offset を進めて続きを読む
@@ -173,7 +175,7 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 | 葉 | View | 正確か |
 |---|---|---|
 | 文字 `=` / In | `["a","b"]` + `ExactMatchMultiple` | 正確 |
-| 文字 `like '%x%'` | `["x"]` + `PartialMatchMultiple` | 正確。ただし同じ列に一致 (`=` / In) もある条件では緩める (検索の種類は列ごとに 1 つ) |
+| 文字の部分一致 (`ConnectorContainsCondition`) | `["x"]` + `PartialMatchMultiple` | 正確。ただし同じ列に一致 (`=` / In) もある条件では緩める (検索の種類は列ごとに 1 つ) |
 | 文字 `is null` | `["\t"]` | 正確 (`Title` の `is null` は緩める) |
 | 文字の値が `""` / タブ | — | 緩める |
 | 文字の値が `Own` (`=` / In / like) | — | 緩める (プリザンターはユーザー・組織の選択肢の列 (`[[Users]]` など) の条件の `Own` を API キーの利用者の ID に読み替える。実物で確認。どの文字の列でも緩め、メモリで文字の `Own` として比べる) |
@@ -181,47 +183,53 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 | 数値 `<` / `>` | `<=` / `>=` で送る | 緩める (メモリで評価) |
 | 数値 `is null` | `["\t"]` | null を持てる列だけ正確 (持てない列は緩める。読むと 0) |
 | 日時 `=` / In / `>=` / `<=` / `is null` | ISO の形 `yyyy-MM-ddTHH:mm:ss` の範囲 / `["\t"]` | 正確。値が EmptyDate なら緩める |
-| 日付だけの列 (`Ymd`) `=` / In / `<=` / `<` / `>=` / `>` | 日単位の範囲: `= d` → `d 0:00:00〜d 23:59:59`・`<= d` → `〜d 23:59:59`・`< d` → `〜前の日 23:59:59`・`>= d` → `d 0:00:00〜`・`> d` → `次の日 0:00:00〜` | 正確 (時刻の入った値もその日として比べる = 読むと日付に丸めるのと同じ)。値に時刻があれば (SQL を直接渡したときだけ。本体は値を列の型の日付にしてから渡す) 列の値をその日の 0:00 として比べ (PostgreSQL の date と timestamp の比較と同じ)、`=` はその日の範囲で読んで緩める |
+| 日付だけの列 (`Ymd`) `=` / In / `<=` / `<` / `>=` / `>` | 日単位の範囲: `= d` → `d 0:00:00〜d 23:59:59`・`<= d` → `〜d 23:59:59`・`< d` → `〜前の日 23:59:59`・`>= d` → `d 0:00:00〜`・`> d` → `次の日 0:00:00〜` | 正確 (時刻の入った値もその日として比べる = 読むと日付に丸めるのと同じ)。値に時刻があれば (コネクターを直接呼んだときだけ。本体は値を列の型の日付にしてから渡す) 列の値をその日の 0:00 として比べ、`=` はその日の範囲で読んで緩める |
 | CreatedTime / UpdatedTime・秒より細かい値の日時 | 前後 1 秒に広げた範囲 | 緩める (システムの日時は秒より細かい値を持つ・API は秒までを返す) |
 | bool `=` | `"true"` / `"false"` | 正確 (`false` は値の無い行も含む) |
 | `RemainingWorkValue` の条件 | — | 緩める (View に書くとプリザンターがエラー画面へのリダイレクトを返す。実物で確認) |
 | 複数選択の列・`TitleIsRaw = false` の `Title` | — | 緩める |
-| `<>`・`not (...)`・`is not null`・Not In | — | 緩める (否定フィルタ `ColumnFilterNegatives` はサイトの設定 `UseNegativeFilters` がオフだと黙って無視されるので使わない) |
+| `<>`・空でない (`IsNot` の空の判定)・Not In・部分一致の否定 | — | 緩める (否定フィルタ `ColumnFilterNegatives` はサイトの設定 `UseNegativeFilters` がオフだと黙って無視されるので使わない) |
 | 集めた値との一致 (In) が 500 個を超える・bool の In | — | 緩める |
 
 - and は `and_n`、or は `or_n` の中に子ごとの `and_n` (同じ列を 2 回書けるように子を 1 段包む)。or の中に緩めた子があれば or 全体が真。同じ列・同じ検索の種類の葉の or は 1 つの葉 (値の並び) にまとめる
 - 列の種類で表せない値 (数値の列に文字など) はどの行とも一致しない (メモリでも同じ)
 - メモリでの評価: 文字の `=` は序数 (大文字・小文字を区別)、like は大文字・小文字を区別しない (PostgreSQL のプリザンターで `ilike` だったため)、文字の `""` は null
 
-#### 別の表を読んで値を集める条件 (FileMaker 版から移植)
+#### 別の表を読んで値を集める条件
 
-- 結合先の列の条件 (`Customer.Name like ...`) と一覧をまたぐ条件 (`exists (select ... where 子.リンク = 親.キー and ...)`) は、相手の表を先に読んで値を集め、主表の「値のどれかに一致」(`ValuesNode`) にする。値は主表の列の種類に変換する
-- 受け付けない形 (2 列の比較・リンク以外で外の表を指す条件・or / not の中のリンク・結合先を経由したリンク・リンクの列が複数) は `NotSupported` で拒否する
+- 結合先の列の条件 (`ConnectorColumnRef.JoinId` のある列の葉) と一覧をまたぐ条件 (`ConnectorExistsCondition`) は、相手の表を先に読んで値を集め、主表の「値のどれかに一致」(`ValuesNode`) にする。値は主表の列の種類に変換する
+- exists の結び付きは、内側の Where の and の直下 (か Where そのもの) にある `内側の列 = 外側の列` (`ConnectorOuterColumn`。どちらも主表の列) が 1 つの形だけ。
+  それ以外 (結び付きが無い・複数・or の中・等しい以外の比較・結合先の列での結び付き) は `NotSupported` で拒否する
+- 結合は 1 段ずつ値を集める。結合先の列の葉は、結合をたどって主表の列の「値のどれかに一致」に持ち上げる
 
-#### 結合 (LinkField の表示名の left join)
+#### 結合 (LinkField の表示名)
 
-主表を読んだあと、結合元の値を集めて結合先を読み (50 個ずつの In の条件)、メモリで突き合わせる。キャストつきの結合 (`CAST(... AS text)`) も受け付ける。
+主表を読んだあと、結合元の値を集めて結合先を読み (50 個ずつの In の条件)、メモリで突き合わせる。数と文字の結合 (`ConnectorJoin.CompareAsText`) は文字にして比べる (`"01"` と `1` は結ばない)。
+
+#### 件数
+
+`IncludeTotalCount` のとき、正確な View なら読んだページの `TotalCount`、緩めたときはメモリで絞った後の件数を返す。`Limit` が 0 なら行を読まずに件数だけ読む。
 
 #### 集計
 
-プリザンターの API に集計は無いので、**条件に合う行を全部読んでメモリで集計する** (`MaxRows` まで)。軸・count / count(distinct) / sum / avg / min / max・having・order by・limit / offset・
-行を選ぶ集計 (`WithinGroupsOf` = 別の集計の上位の組の中での集計) を受け付ける。入れ子の WithinGroupsOf・別の表の組の中での集計は拒否する。
+プリザンターの API に集計は無いので、**条件に合う行を全部読んでメモリで集計する** (`MaxRows` まで)。軸 (表示名の列 `DisplayColumn` → `GroupDisplayValues`)・count / count(distinct) / sum / avg / min / max・`Having`・`OrderBy` (本体が並べた段を順に当てる)・`Limit`・
+行を選ぶ集計 (`WithinGroupsOf` = 別の集計の上位の組の中での集計) を受け付ける。入れ子の WithinGroupsOf・別の表の組の中での集計は拒否する。結果は `TotalCount` (条件に合う行の数) と `GroupCount` も返す。
 
-日付の軸 (本体の `DateGroup`) は、本体が書く PostgreSQL の丸めの式だけを受け付け (`SqlTranslator.ReadGroupKey`)、メモリで同じ意味に計算する (`QueryExecutor.Truncate`):
-`date_trunc('hour' | 'day' | 'week' | 'month', C)`・`(date_trunc('quarter' | 'year', S)[ + interval 'F months'])` (C = 列 か `(列 + interval 'N minutes')`、S = C か `(C - interval 'F months')`)。
-週は月曜始まり・年と四半期は年度の開始月で切る・UTC 保存の日時は時差 (N 分。負もある) を足してから丸める・月の加減は日が無ければ月末 (PostgreSQL の interval と同じ)。
-値は期間の開始の日時 (日付の列は 0:00 の日時として丸める)。本体が時は日時、それ以外は日付にする。空の値は 1 つのグループ (並びは昇順で末尾)。ほかの日付の関数 (`to_char` など) は拒否する
+日付の軸は部品の指定 (`ConnectorAggregateGroup` の区切り `Bucket`・年度の開始月 `FiscalYearStartMonth`・時差 `UtcOffsetMinutes`) をメモリで計算する (`QueryExecutor.Truncate`)。
+週は月曜始まり・年と四半期は年度の開始月で切る・UTC 保存の日時は時差 (分。負もある) を足してから丸める・月の加減は日が無ければ月末。
+値は期間の開始の日時 (日付の列は 0:00 の日時として丸める)。空の値は 1 つのグループ。
 
-#### 受け付ける SQL / 拒否する SQL (まとめ)
+#### 受け付けないもの (まとめ)
 
-- 受け付ける: 本体の `SelectSqlCreator` の一覧・件数 (`count(*)`)・LinkField の left join・exists・`AggregateSqlCreator` の集計・`insert ... values (...), (...) returning キー`・`update ... set ... where キー = @p [and ...]`・`delete from ... where キー = @p [and ...]`
-- 拒否する (`PleasanterException`): union・関数の比較 (`lower(...)` など)・inner join・前方一致 / 後方一致の like (`'%x%'` の形でない like)・escape の無い like (本体は escape をいつも付ける)・上記の受け付けない exists・上記以外の日付の式・`Comments` と添付の列の条件 / 並び / 集計・`ExecuteSqlCommandAsync` の SQL 文 (`CommandType = Sql`)・`GetConnection`
+- `PleasanterException` (`NotSupported`): 上記の受け付けない exists・`Comments` と添付の列の条件 / 並び / 集計・入れ子 / 別の表の WithinGroupsOf・Id の列がキー以外の作成
+- 本体が断る (`LowCodeException`。コネクターまで来ない): ExecuteSqlField の SQL 文 (それのあるモジュールの書き込みも書く前に)・QueryField のモジュール・フィールドが作る SQL の条件・JSON のノードの条件と並び・退避つきの削除・`GetConnection`
 
 ### 書き込み
 
-- 作成: `POST api/items/{siteId}/create`。拡張の列は `ClassHash` / `NumHash` / `DateHash` / `DescriptionHash` / `CheckHash` の中に入れる。複数行の insert は 1 件ずつ作り、途中で失敗したら作った件数をメッセージに入れる (取り消さない)
-- 更新・削除: `POST api/items/{id}/update` / `delete`。**レコードの URL は別のサイトの行でも通るので、先に「サイト ID の URL + SQL の where 全体」で件数を読み、0 件なら API を呼ばずに 0 件を返す。**
-  確かめてから書くまでの間は防げない (FileMaker の楽観ロックと同じ扱い)。OptimisticLockingField (UpdatedTime など) もこの確認の条件に入る
+- 作成 (`InsertAsync`): `POST api/items/{siteId}/create`。拡張の列は `ClassHash` / `NumHash` / `DateHash` / `DescriptionHash` / `CheckHash` の中に入れる。戻り値はプリザンターが決めた ID (decimal)。
+  `IdColumnNames` はキーの列 1 つだけ (それ以外は `NotSupported`)。本体は 1 行ずつ呼ぶ (一括の追加は無い)
+- 更新・削除 (`UpdateAsync` / `DeleteAsync`): `POST api/items/{id}/update` / `delete`。**レコードの URL は別のサイトの行でも通るので、先に「サイト ID の URL + キー・`ExpectedVersion` (楽観ロック)・`Where` の全体」で件数を読み、0 件なら API を呼ばない** (更新は false を返し、本体が衝突か行が無いかを判定する)。
+  確かめてから書くまでの間は防げない。OptimisticLockingField (UpdatedTime など) もこの確認の条件に入る
 - 空にする値: 文字 → `""`、拡張の数値 → null、標準の数値 (null を持てない) → 0、日付 → EmptyDate (`null` と `""` は HTTP 400 になるため)、チェック → false (`CheckA: null` は 400)
 - 書き込みはやり直さない。送ったあとの通信の失敗・5xx・想定外の応答は `WriteResultUnknown`
 - 保存はデータソースごと・1 件ごとに確定する (トランザクションに入らない・ロールバックで戻らない)。DB と混ざる保存も拒否しない
@@ -241,7 +249,7 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 - **消す Guid は、そのレコードのその列に今あるものだけ送る** (更新の前に、存在の確認と同じ条件で行を読んで絞る。無いものは黙って外す)。
   プリザンターは追加と一緒に送られた削除を、別のレコードの添付の Guid でも消してしまう (`Attachment.SqlStatement` が Guid だけで binaries を消す) ため。作成では削除を送らない
 - 中身の読み出し: `PleasanterConnection.GetBinaryAsync(guid)` (internal・読み出しなのでやり直す)。**連携用の API キーはテナント内のどの添付も読めるので、Guid だけで中身を返す口を作らない。**
-- `GetAttachmentAsync(io, designData, module, id, field, guid)` (ホストの Controller が呼ぶ): モジュールがこのアクセサのプリザンターのデータソースで、フィールドが添付のフィールド (型の名前で見る) で、その DbColumn が添付の列で、
+- `PleasanterAttachments.GetAttachmentAsync(db, io, designData, module, id, field, guid)` (ホストの Controller が呼ぶ。`db` は `ModuleDataIO` に渡したのと同じ `IDbAccessor`): モジュールのデータソースのコネクター (`db.GetConnector`) が `PleasanterConnector` で、フィールドが添付のフィールド (型の名前で見る) で、その DbColumn が添付の列で、
   Id のフィールドがキーの列であることを確かめる → `io.GetListAsync` (通常の読み出し = モジュール・行・フィールドの権限が効く) で Id が一致する行のそのフィールドだけを読む →
   その値に guid のファイルがあることを確かめる → 中身を読み、`ReferenceId` がそのレコードであることを確かめる → 名前 (レコードの一覧の名前) と中身を返す。どれかが満たせなければ null。例外は投げない (中で握る)
 - `designData` を引数で受けるのは、本体の `ModuleDataIO` がデザインを外へ出さないため (ホストは `ModuleDataIO` を作ったのと同じデザインを渡す)
@@ -263,13 +271,17 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 
 ### ExecuteSqlField → 拡張 SQL
 
-`ExecuteSqlCommandAsync` は、ストアドプロシージャ (`CommandType = StoredProcedure`) をプリザンターの拡張 SQL として実行する (FileMaker 版のスクリプトの実行と同じ形)。SQL 文 (`CommandType = Sql`) は拒否する。
+本体の「名前で呼ぶ処理」の口 (`IDataSourceProcedureConnector`) を実装し、ExecuteSqlField のストアドプロシージャ (`CommandType = StoredProcedure`) をプリザンターの拡張 SQL として実行する (`PleasanterConnector.CallProcedureAsync`。FileMaker 版のスクリプトの実行と同じ形)。
+SQL 文 (`CommandType = Sql`) は本体が断る (コネクターに来ない。書き込みの前にも断る)。2026-12-01 の載せ替えでいったん外し、本体に口ができたので 2026-12-02 に戻した。
 
-- `POST {Url}api/extended/sql`・本文 `{ApiVersion, ApiKey, Name: CommandText (前後の空白を除く), Params}`。拡張 SQL はプリザンター側に `Api: true` で置く
-- `Params` = 入力のパラメータ (Input / InputOutput) の名前 (先頭の `@` / `:` を外す) → 値。数値・真偽は JSON の数値・真偽、日付と日時は `yyyy-MM-ddTHH:mm:ss` (プリザンターが日時として受け取る)、時刻は `HH:mm:ss`、それ以外は文字、null は JSON の null
-- 結果は最初の表の最初の行: Scalar の `ReturnValue` は先頭の列の値、NonQuery は -1 (件数は分からない)、Reader は null。
-  出力のパラメータ (Output / InputOutput / ReturnValue) は同じ名前の列の値 (無ければ null)・入力は送った値。数値は整数なら long・それ以外は decimal
+- `POST {Url}api/extended/sql`・本文 `{ApiVersion, ApiKey, Name: 処理の名前 (本体が前後の空白を除いて渡す), Params}`。拡張 SQL はプリザンター側に `Api: true` で置く
+- `Params`: 引数 (本体が渡す入力・入出力のパラメータ)。名前の先頭の `@` と `:` を外す。値はフィールドの値のまま来る (本体は DB の型に変換しない) ので、
+  数値・真偽は JSON の数値・真偽、DateTime / DateOnly は `yyyy-MM-ddTHH:mm:ss`、TimeOnly は `HH:mm:ss`、ほかは文字、null は JSON の null にする (`PleasanterValues.ToExtendedSqlParameter`)
+- 結果は最初の表の最初の行。`ReturnValue` は先頭の列の値 (行が無ければ null)、`Outputs` は受け取る出力 (方向が出力・入出力のパラメータ) の名前 (`@` と `:` を外す) と同じ名前の列の値 (無ければ null)。方向が戻り値のパラメータには本体が `ReturnValue` を当てる (載せ替えの前は同じ名前の列の値だった)。値は整数が long・ほかの数値が decimal・文字・真偽 (`FromExtendedSqlValue`)。
+  実行方法 (Scalar / NonQuery / Reader) はコネクターに来ない (Reader のとき本体が戻り値を捨てる)。**載せ替えの前は NonQuery の戻り値を -1 にしていたが、今は NonQuery でも先頭の列の値**
 - 書き込みとして扱う (やり直さない)。プリザンターは拡張 SQL が無い・`Api` が true でない・パラメータが足りない (null を含む)・SQL のエラーを、どれもエラー画面へのリダイレクト (302) で返すので区別できない → `WriteResultUnknown` (理由の候補をメッセージに入れる)
+- トランザクションに入らない (保存が後で失敗しても拡張 SQL がしたことは残る。本体は拡張 SQL が書いた行を知らない)
+- SSO の本人の確認 (`VerifySessionAsync` の `ClbWhoAmI`) は同じ API を Cookie で呼ぶ別の道 (API キーを送らない)
 
 ### 接続 (PleasanterConnection)
 
@@ -286,13 +298,13 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 **置き場所は本体のサーバー専用ファイル** (デザインのプロジェクトの ServerFiles。デザインと一緒に App.zip で配られ、画面へは送られない)。前の置き場所 (プロジェクトの直下) は読まない。
 
 - 書く: `PleasanterMetadataFile.UpdateAsync(connection, projectDirectory)` (static) が Sites の全部の getsite を読み、内容を読み直して確かめてから `DesignDataFileManager.WriteProjectServerFile` で書く (書き終えてから置き換える・読めなければファイルを変えない・同じファイルの更新は直列)
-- 読む: `PleasanterDbAccessor` の 3 つ目の引数。デザイナは `FromProject(projectDirectory)` (`ReadProjectServerFile`)、Web アプリは `FromDeployedDesign(designFileDirectory)` (`GetServerFile`)。
-  **ファイルを渡したアクセサは実行時に getsite を呼ばない。** ファイルに無い表は `NotFound` のエラー (デザイナでメタ情報を更新して配り直すよう案内する。黙って getsite に戻らない)。
+- 読む: `PleasanterConnector` の 2 つ目の引数。デザイナは `FromProject(projectDirectory)` (`ReadProjectServerFile`)、Web アプリは `FromDeployedDesign(designFileDirectory)` (`GetServerFile`)。
+  **ファイルを渡したコネクターは実行時に getsite を呼ばない。** ファイルに無い表は `NotFound` のエラー (デザイナでメタ情報を更新して配り直すよう案内する。黙って getsite に戻らない)。
   ファイルがまったく無ければ表は無い (表の一覧は空)。サイト ID は接続文字列の `Sites` のものを使う (ファイルのサイト ID は書き出した環境のもの)。表の一覧は「ファイルにあって `Sites` にもある表」
 - キャッシュ: 場所 (プロジェクト / 配られたデザイン・フォルダ・データソース) ごとに static に持つ。配られたデザインは `App.zip` の更新日時と大きさが変わったときだけ zip を開き直す (読む前に日時を取る。読む間に差し替わっても次の読み出しで読み直す)。
   プロジェクトはファイルを毎回読み、中身が変わったときだけ解釈し直す。読み直しは場所ごとに 1 つずつ (ロック)・解釈した定義は差し替えるだけで中を変えない (読む側はロックなし)。
   App.zip の名前は本体の配置の決まり (`<designFileDirectory>/App.zip`) を前提にしている (Extras の DesignDataStore と同じ)
-- ファイルを渡さない 2 引数の形は従来どおり表ごとに最初の 1 回 getsite を読む
+- ファイルを渡さない形は表ごとに最初の 1 回 getsite を読む
 - `FromProject("")` / `FromDeployedDesign("")` の空のフォルダは今のフォルダ (本体が App.zip を探す場所と同じ)。手で直したファイルの null (`Tables` の要素・`Columns`・列の要素)・名前の無い表 / 列・Results / Issues でない表は無いものとして読む
 
 ### ブラウザのセッションの確認 (SSO)
@@ -314,7 +326,7 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 |---|---|---|
 | `PleasanterDesignerInitializer.Initialize(DesignerEnvironment)` | `OnStartup` の `base.OnStartup(e)` より前 | `SpecDocs/*.md` (埋め込み) を `SpecDocCatalog` に登録する (ai-refresh が `_specs/Pleasanter.md` に書き出す)。デザイナの環境を覚え、下の IDbAccessor がプロジェクトのフォルダを知る |
 | `PleasanterDesignerInitializer.Setup(DesignerEnvironment)` | `base.OnStartup(e)` の後 | メニュー Tools > プリザンターのメタ情報を更新 (英語の UI では Update Pleasanter Metadata) |
-| `PleasanterDesignerInitializer.CreateDbAccessor(inner, dataSources)` | `IDbAccessorFactory` の実装 (`DbAccessorFactory.cs`) | `new PleasanterDbAccessor(inner, PleasanterConnection.FromDataSources(dataSources), PleasanterMetadataFile.FromProject(プロジェクトのフォルダ))`。プリザンターの表の定義はファイルから読む (プリザンターに取りに行かない)。プロジェクトを開いていなければファイルを渡さない (getsite を読む) |
+| `PleasanterDesignerInitializer.CreateConnectors(dataSources)` | `IDbAccessorFactory` の実装 (`DbAccessorFactory.cs`。`new DbAccessor(dataSources) { Connectors = CreateConnectors(dataSources) }`) | 接続ごとの `new PleasanterConnector(connection, PleasanterMetadataFile.FromProject(プロジェクトのフォルダ))` の配列 (`IDataSourceConnector[]`)。プリザンターの表の定義はファイルから読む (プリザンターに取りに行かない)。プロジェクトを開いていなければファイルを渡さない (getsite を読む) |
 
 - メタ情報の更新: デザイナの設定のデータソースのうちプリザンター用のもの全部について、`PleasanterMetadataFile.UpdateAsync` でプロジェクトのサーバー専用ファイル `pleasanter.<データソース名>.metadata.json` を書き、データベースの表示を読み直す。次のデプロイで Web アプリへ配られる。
   プリザンターのデータソースが無ければトーストで知らせる。失敗はメッセージのウィンドウ (前のファイルは残る)
@@ -326,12 +338,12 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 
 `Source/Example` は FileMaker 版と同じ構成のサンプル (パッケージにしない)。動かし方は `Docs/Example.md`。
 
-- コネクターの結線: `LowCodeApp.Server/Infrastructure/DataService.cs` の 2 行 (`PleasanterConnection.FromDataSources(SystemConfig.Instance.DataSources)` と `new PleasanterDbAccessor(DbAccess, connections, PleasanterMetadataFile.FromDeployedDesign(SystemConfig.Instance.DesignFileDirectory))`)・
+- コネクターの結線: `LowCodeApp.Server/Infrastructure/DataService.cs` (`DbAccess = new DbAccessor(SystemConfig.Instance.DataSources) { Connectors = PleasanterConnection.FromDataSources(SystemConfig.Instance.DataSources).Select(e => new PleasanterConnector(e, metadataFile)).ToArray() }`。`metadataFile` は `PleasanterMetadataFile.FromDeployedDesign(SystemConfig.Instance.DesignFileDirectory)`。アクセサはこの `DbAccess` 1 つで、`ModuleDataIO` と AIChat のデータアクセスにもこれを渡す)・
   csproj の `.Server` への ProjectReference (利用者のアプリでは PackageReference)。デザイナは `LowCodeApp.Designer/App.xaml.cs` と `DbAccessorFactory.cs`
-- appsettings: データソース `Main` (SQLite・ログインするユーザー) と `Pleasanter` (`DataSourceType: PostgreSQL`)。プリザンターの接続文字列は環境変数 `ConnectionStrings__Pleasanter` で渡す (API キーを含むので appsettings に書かない)
+- appsettings: データソース `Main` (SQLite・ログインするユーザー) と `Pleasanter` (`DataSourceType: Connector`)。プリザンターの接続文字列は環境変数 `ConnectionStrings__Pleasanter` で渡す (API キーを含むので appsettings に書かない)
 - 添付: `LowCodeApp.Client.Shared` が画面のフィールドのパッケージを参照し (サーバーは Client 経由で届く)、`AppInfoService` のコンストラクタと `Program.cs` で `PleasanterFieldsInitializer.Initialize()` を呼ぶ。
   ダウンロードは `Controllers/PleasanterAttachmentsController.cs` (`[Authorize]`・GET `PleasanterAttachmentsFieldDesign.DownloadUrl`・見つからなければ 404・`application/octet-stream` + `Content-Disposition: attachment` + `X-Content-Type-Options: nosniff`・
-  ファイル名から制御文字・パスの区切り・`"` を外す)。`DataService` が `PleasanterDbAccessor` を `Pleasanter` プロパティで出す。案件 (`Project`) の詳細と一覧に「資料」(`AttachmentsA`) を置いた (一覧の列は `CanUserSort: false`)
+  ファイル名から制御文字・パスの区切り・`"` を外す)。Controller は `PleasanterAttachments.GetAttachmentAsync(_dataService.DbAccess, ...)` を呼ぶ。案件 (`Project`) の詳細と一覧に「資料」(`AttachmentsA`) を置いた (一覧の列は `CanUserSort: false`)
 
 ### SSO (プリザンターのログインを使うシングルサインオン)
 
@@ -365,7 +377,8 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 
 ## 決めてあること (2026-11-16)
 
-- **`IDbAccessor` のデコレータ。本体は変えない。** `DataSourceType` は `PostgreSQL` と書かせる
+- **本体の `IDataSourceConnector` の実装。SQL は読まない。** `DataSourceType` は `Connector` (2026-12-01 に載せ替え。前は `IDbAccessor` のデコレータで `PostgreSQL` と書かせていた)
+- **本体の口に無いことは回り込まずに未対応にする** (拡張 SQL の呼び出しは載せ替えでいったん外し、本体に名前で呼ぶ処理の口ができてから戻した)
 - **モックは作らない。** 実物のプリザンターにテスト用のサイトを作って確かめる
 - **表名は接続文字列の `Sites` で付ける別名。** ここに無いサイトは触れない
 - **連携用の API キー 1 つでつなぐ。** 利用者ごとの認可は CLB (モジュールの権限) が担保する
@@ -373,9 +386,9 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 - **View に正確に写せない条件は、広めの条件で全部読んでメモリで評価する。** 黙って違う結果を返さない・`MaxRows` を超えたらエラー
 - **否定フィルタは使わない** (サイトの設定次第で黙って無視される)
 - **更新・削除は先にサイトの URL で行を確かめる** (レコードの URL は別のサイトの行でも通る)
-- **集計はメモリ。** 日付の期間の軸は本体の PostgreSQL の丸めの式だけを受け付けてメモリで計算する (2026-11-19)
+- **集計はメモリ。** 日付の期間の軸は本体の部品の指定 (区切り・年度の開始月・時差) をメモリで計算する
 - **表の定義はメタ情報のファイル (本体のサーバー専用ファイル) から読む。** Web アプリは実行時に getsite を呼ばない。ファイルに無い表はエラー (2026-11-19)
-- **ExecuteSqlField はストアドプロシージャ = 拡張 SQL だけ。** SQL 文は拒否 (2026-11-19)
+- **ExecuteSqlField はストアドプロシージャ = 拡張 SQL だけ。** SQL 文は本体が断る (2026-11-19。2026-12-01 の載せ替えで外し、2026-12-02 に本体の `IDataSourceProcedureConnector` で戻した)
 - **要求の分割 (FileMaker 版の「1 回の要求に入らない数の値を組に分ける」) は移植しない。** 値が 500 個を超える一致は緩めてメモリで評価する
 - **拡張の列はエディタと一覧に出てくるものだけ** (上記。`Columns` だけの列は API の行に入らない)
 - **SSO はライブラリは確認だけ・結線はホスト**
@@ -393,12 +406,14 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 - テストで作ったサイトは消す。既存のサイトとそのレコードは触らない
 - 文書 (README・Docs・CLAUDE.md・コメント) は日本語。会社名の表記は Codeer
 
-## 確認済み・未確認・未実装 (2026-11-20 時点)
+## 確認済み・未確認・未実装 (2026-11-20 時点。2026-12-01 の載せ替えの後に確かめ直したのは自動テストだけ)
+
+載せ替え (2026-12-01) の後: 偽物のテストと `Live/` のテスト (実物のプリザンター 1.5.9.1) は全部通した。下の「Example で実物を相手に確かめたこと」は載せ替えの前の確認で、載せ替えの後に画面では確かめ直していない。
 
 ### 実物で確かめたこと (プリザンター 1.5.9.1・PostgreSQL・`Live/` のテストと手で送った要求)
 
 - 一覧・件数・200 行を超えるページ (205 行のサイトで 2 ページ目・`TotalCount`)・`MaxRows` を超えたときのエラー
-- 上の表の View の書き方 (文字の一致・部分一致・空・数値と日付の範囲・チェック・`and_n` / `or_n` の入れ子) が SQL の条件と同じ行を返すこと
+- 上の表の View の書き方 (文字の一致・部分一致・空・数値と日付の範囲・チェック・`and_n` / `or_n` の入れ子) が条件と同じ行を返すこと
   (`Live/LiveDifferentialTest` が約 75 の条件で View の道とメモリだけの道の結果・順・件数を突き合わせる)
 - 結合先の列での条件・表示名・並び、exists、リンクの値での検索、集計 (リンクの軸・軸なし)
 - 作成・更新・削除・空にする値 (上記の対応)・読み取り専用の列 (更新と作成のキーはエラー・作成で Ver / Creator / Updator / CreatedTime / UpdatedTime / RemainingWorkValue に値があってもプリザンターが決めた値になる)・別のサイトの行の ID では書かないこと・UpdatedTime の楽観ロック・期限付きテーブルの作成と RemainingWorkValue の計算・複数行の insert
@@ -414,7 +429,7 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 - 添付の API (手で送った要求): 行の `AttachmentsHash` の列はオブジェクトの配列 (エディタにある列でファイルが無ければ `[]`)・`api/binaries/{guid}/get` は `Response` に `ReferenceId`・`FileName`・`ContentType`・`Base64` などを返し、無い Guid は HTTP 404・
   列の `LimitSize` を超えると HTTP 442 (StatusCode 442)・`LimitSize` が無ければ 1 MB を超えるファイルも入る・`..\x.txt` のような名前・空の Base64 (大きさ 0) も入る・Base64 が読めなければ HTTP 400・`ContentType` が無ければ `text/plain`・
   エディタに無い列への書き込みは黙って無視される・別のレコードの Guid の削除は単独では無視されるが追加と一緒だと消える
-- 拡張 SQL: `api/extended/sql` でパラメータ (文字・数値) を渡して出力のパラメータと Scalar の戻り値が返ること・`@ipU` が API キーの利用者になること・無い名前の拡張 SQL が `WriteResultUnknown` になること (`Live/LiveExtendedSqlTest`)
+- 拡張 SQL (2026-12-02 に本体の名前で呼ぶ処理の口で確かめ直した): `api/extended/sql` でパラメータ (文字・数値) を渡して出力のパラメータと戻り値 (先頭の列) が返ること・`@ipU` が API キーの利用者になること・無い名前の拡張 SQL が `WriteResultUnknown` になること (`Live/LiveExtendedSqlTest`)
 - セッションの確認: ログインしていない Cookie を送ると認証済みにならないこと。ブラウザでログイン (パスワード + TOTP) したセッションで本人が返ること (Example の SSO で確認。下記)
 - getsite の形・Issues の既定の列・CompletionTime の往復・リンクの値は ID の文字・システムの日時は秒より細かい値を持つ (+1 秒の範囲で当たる)・無い ID の update / delete は 403・JSON でない条件の値は黙って無視される・deletesite は 200
 
@@ -475,8 +490,8 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 - 書き込みの応答を受け取れなかったときの実物の挙動 (`WriteResultUnknown` は偽物のテストだけ)・429 (日次の上限) の応答
 - 1 回の上限 (既定 200) をサイトの設定で変えた環境 (受け取った行数で Offset を進めるので動くはずだが未確認)
 - General.json の MinTime を変えた環境 (`EmptyDate`)
-- 拡張 SQL の日付・日時・真偽・null のパラメータ (値の形は偽物のテストだけ)・複数行を返す拡張 SQL・`Api` が false の拡張 SQL の応答
 - コメントの列を画面 (デザイナ・Example) に置いたときの見え方
+- 拡張 SQL の日付・日時・時刻・真偽・null のパラメータ (値の形は偽物のテストだけ)・複数行を返す拡張 SQL・`Api` が false の拡張 SQL の応答・画面の ExecuteSqlField からの実行 (載せ替えの後は `ExecuteSqlCommandAsync` を直接呼ぶテストだけ)
 - 添付: 子の一覧 (明細) の行に置いたときの動き・SSO の利用者でのダウンロード・数十 MB のファイル (保存の要求の大きさ・プリザンターの上限)・列の `LimitSize` を超えたときの画面の見え方・
   一覧の列の見出しでの並べ替え (`CanUserSort` が true のままだと条件と同じくエラーになるはず)・デザイナのプロパティの画面の見え方 (撮影できなかった。撮り直しも画面が真っ黒)
 
@@ -489,5 +504,5 @@ View に写す葉 (値は ColumnFilterHash に JSON の配列の文字で書く)
 
 ### 添付の調査 (2026-11-19) → 専用のフィールドで実装 (2026-11-20)
 
-- 本体の FileField は 1 フィールド 1 ファイルで、中身がホストのファイルストレージにあり `IDbAccessor` を通らないので使わない。
+- 本体の FileField は 1 フィールド 1 ファイルで、中身がホストのファイルストレージにあり、データソースの読み書きを通らないので使わない。
   本体の口を足さずに済むよう、値をファイルの並びの JSON の文字にした専用のフィールドと、ホストが呼ぶダウンロードのメソッド (`GetAttachmentAsync`) にした (上の「添付」)
