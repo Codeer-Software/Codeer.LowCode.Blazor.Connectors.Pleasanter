@@ -21,7 +21,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter
 
         /// <summary>
         /// ダウンロードの URL (アプリのルートからの相対)。クエリ module・id・field・guid を付けて GET する。
-        /// ホストはこのパスに、.Server の PleasanterDbAccessor.GetAttachmentAsync を呼ぶ口を置く。
+        /// ホストはこのパスに、.Server の PleasanterAttachments.GetAttachmentAsync を呼ぶ口を置く。
         /// </summary>
         public const string DownloadUrl = "api/pleasanter/attachments/download";
 

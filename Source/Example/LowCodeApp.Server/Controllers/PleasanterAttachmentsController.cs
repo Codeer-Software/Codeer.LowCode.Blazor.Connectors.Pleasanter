@@ -1,4 +1,5 @@
 using Codeer.LowCode.Blazor.Connectors.Pleasanter;
+using Codeer.LowCode.Blazor.Connectors.Pleasanter.Server;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using LowCodeApp.Server.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -28,7 +29,7 @@ namespace LowCodeApp.Server.Controllers
         public async Task<IActionResult> DownloadAsync(string? module, string? id, string? field, string? guid)
         {
             _audit.AddTarget(module ?? string.Empty, id, $"PleasanterAttachment:{field}");
-            var file = await _dataService.Pleasanter.GetAttachmentAsync(_dataService.ModuleDataIO, _dataService.Design.DesignData, module, id, field, guid);
+            var file = await PleasanterAttachments.GetAttachmentAsync(_dataService.DbAccess, _dataService.ModuleDataIO, _dataService.Design.DesignData, module, id, field, guid);
             if (file == null) return NotFound();
             //ブラウザで開かせない (保存させる)。ファイル名は File が Content-Disposition に符号化して入れる
             Response.Headers.XContentTypeOptions = "nosniff";

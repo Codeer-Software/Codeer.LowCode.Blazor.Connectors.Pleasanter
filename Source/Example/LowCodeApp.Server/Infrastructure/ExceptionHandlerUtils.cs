@@ -1,6 +1,8 @@
 using Codeer.LowCode.Blazor;
+using Codeer.LowCode.Blazor.Connectors.Pleasanter.Server;
 using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DbAccess;
+using Codeer.LowCode.Blazor.Jobs;
 using Microsoft.AspNetCore.Diagnostics;
 using System.Net;
 
@@ -9,9 +11,13 @@ namespace LowCodeApp.Server.Infrastructure
     /// <summary>
     /// 例外を利用者に返すときの方針。本体の例外 (LowCodeException。検証・楽観ロック・権限などの利用者向けの文言) はそのまま、
     /// 一意制約違反は利用者向けの文言に、それ以外 (DB の例外など。表名や値を含む) は開発時だけ原文、本番は固定の文言 + リクエスト Id (原文はログで引く)。
+    /// 保存が失敗してもプリザンターに書き込み済みのレコードは取り消されないので、どのレコードが残ったかを書き添える (開発時・本番とも)。
     /// </summary>
     public static class ExceptionHandlerUtils
     {
+        /// <summary>開発時か (Program.cs が入れる)。リクエストの外で動くジョブが、原文を返してよいかを決めるのに使う。</summary>
+        public static bool IsDevelopment { get; set; }
+
         //未処理の例外 (一覧の読み出しなど)。原文は UseExceptionHandler がログに出す
         public static void UseExceptionHandlerSendToFront(this WebApplication app)
         {
@@ -40,8 +46,37 @@ namespace LowCodeApp.Server.Infrastructure
             {
                 result.ExceptionMessage = ToClientMessage(result.Exception!, context);
             }
+            foreach (var result in results.Where(e => e.UnrevertedRecords.Count != 0 && !string.IsNullOrEmpty(e.ExceptionMessage)))
+            {
+                result.ExceptionMessage += " " + UnrevertedRecordsText(result.UnrevertedRecords);
+            }
             return results;
         }
+
+        //デザイナで作った Job の失敗 (画面の通知と、コマンドラインの標準エラーに出る文言)。方針は保存の失敗と同じ。
+        //原文 (スクリプトの位置・DB の例外) はスクリプトの Logger の出力にある (コマンドラインは標準出力、プロセス内実行はアプリのログ)
+        public static string ToClientMessage(this JobExecutionResult result)
+        {
+            if (result.Exception is LowCodeException) return result.Exception.Message;
+            if (result.Exception != null && DbErrors.IsUniqueViolation(result.Exception)) return "同じ値のデータが既にあります。";
+            if (IsDevelopment) return result.Error ?? string.Empty;
+            if (IsWriteResultUnknown(result.Exception)) return WriteResultUnknownText;
+            return "ジョブでエラーが発生しました。";
+        }
+
+        //プリザンターは保存のトランザクションに入らない (1 件ずつ確定する)。失敗した保存の中で書き込み済みのレコードは残るので、確かめてもらう
+        static string UnrevertedRecordsText(IEnumerable<ChangedRecord> records)
+            => "次のレコードはプリザンターに書き込み済みです (取り消されません): " +
+                string.Join("、", records.Select(e => $"{e.ModuleName} {e.Id} ({KindText(e.Kind)})")) + "。";
+
+        static string KindText(ChangedRecordKind kind) => kind switch
+        {
+            ChangedRecordKind.Add => "追加",
+            ChangedRecordKind.Update => "更新",
+            ChangedRecordKind.Delete => "削除",
+            ChangedRecordKind.Undelete => "削除の取り消し",
+            _ => kind.ToString(),
+        };
 
         //利用者の操作で普通に起きる失敗 (ログに残すものではない)
         static bool IsUserFacing(Exception ex) => ex is LowCodeException || DbErrors.IsUniqueViolation(ex);
@@ -51,7 +86,21 @@ namespace LowCodeApp.Server.Infrastructure
             if (ex is LowCodeException) return ex.Message;
             if (DbErrors.IsUniqueViolation(ex)) return "同じ値のデータが既にあります。";
             if (context.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment()) return ex.GetMessages();
+            if (IsWriteResultUnknown(ex)) return $"{WriteResultUnknownText}(Id: {context.TraceIdentifier})";
             return $"サーバーでエラーが発生しました。(Id: {context.TraceIdentifier})";
+        }
+
+        //プリザンターに書き込みを送ったが応答を受け取れなかった (書けたかどうか分からない)。
+        //そのまま保存し直すと二重に作ることがあるので、本番でも固定の文言に丸めずに伝える (原文はログ)
+        const string WriteResultUnknownText = "プリザンターへの書き込みの結果を確認できませんでした。書き込まれているかをプリザンターで確かめてから、操作し直してください。";
+
+        static bool IsWriteResultUnknown(Exception? ex)
+        {
+            for (; ex != null; ex = ex.InnerException)
+            {
+                if (ex is PleasanterException { Kind: PleasanterErrorKind.WriteResultUnknown }) return true;
+            }
+            return false;
         }
 
         static string GetMessages(this Exception? ex)

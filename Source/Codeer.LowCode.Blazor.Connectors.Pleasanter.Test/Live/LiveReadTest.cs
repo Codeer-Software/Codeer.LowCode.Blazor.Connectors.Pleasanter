@@ -55,10 +55,9 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
             Assert.That(tasks.KeyColumn, Is.EqualTo("IssueId"));
             Assert.That(tasks.Columns.Select(e => e.Name), Is.SupersetOf(new[] { "StartTime", "CompletionTime", "WorkValue", "ProgressRate", "RemainingWorkValue" }));
 
-            var tables = (await _h.Accessor.GetCustomTableDefinitionsAsync(TestDesign.DataSourceName))!;
+            var tables = await _h.Connector.GetTableDefinitionsAsync();
             Assert.That(tables.Select(e => e.Name), Is.EquivalentTo(new[] { "Customers", "Orders", "Tasks", "Many" }));
             Assert.That(tables.SelectMany(e => e.Columns).Select(e => e.IsNullable), Is.All.True);
-            Assert.That(_h.Inner.DataSourceCalls, Is.Empty);
         }
 
         // ---------------------------------------------------------------- 値

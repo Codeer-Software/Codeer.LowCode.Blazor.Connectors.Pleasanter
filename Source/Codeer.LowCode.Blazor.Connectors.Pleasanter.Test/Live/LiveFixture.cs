@@ -1,6 +1,7 @@
 using Codeer.LowCode.Blazor.Connectors.Pleasanter.Server;
 using Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Harness;
 using Codeer.LowCode.Blazor.DataIO;
+using Codeer.LowCode.Blazor.DataIO.Connectors;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Repository;
 using System.Globalization;
@@ -220,9 +221,10 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
     /// <summary>実物のプリザンター + 本物のコネクター + 本体の ModuleDataIO。</summary>
     public sealed class LiveHarness
     {
-        public RecordingDbAccessor Inner { get; } = new();
         internal PleasanterConnection Connection { get; }
-        public PleasanterDbAccessor Accessor { get; }
+        public PleasanterConnector Connector { get; }
+        //本体に渡すアクセサ (プリザンターのデータソースはコネクター、それ以外は記録するだけ)
+        public RecordingDbAccessor Accessor { get; }
         public DesignData Design { get; }
         public ModuleDataIO IO { get; }
 
@@ -232,7 +234,8 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
         {
             //接続ごとに定義のキャッシュを持つので、テストごとに新しい接続 (FromDataSources の共有の接続は使わない)
             Connection = new PleasanterConnection(LiveFixture.CreateSettings(edit)) { ForceMemoryEvaluation = forceMemory };
-            Accessor = new PleasanterDbAccessor(Inner, new[] { Connection }, metadataFile);
+            Connector = new PleasanterConnector(Connection, metadataFile);
+            Accessor = new RecordingDbAccessor { Connectors = [Connector] };
             Design = TestDesign.CreateDesign(editDesign);
             IO = new ModuleDataIO(Design, new TestDesign.Auth(), Accessor, null!);
         }

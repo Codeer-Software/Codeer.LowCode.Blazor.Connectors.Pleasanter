@@ -7,7 +7,7 @@
     },
     {
       "Name": "Pleasanter",
-      "DataSourceType": "PostgreSQL"
+      "DataSourceType": "Connector"
     }
   ],
   "FileStorageNames": [

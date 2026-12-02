@@ -68,28 +68,28 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         }
 
         [Test]
-        public async Task プロジェクトのファイルを指定したアクセサはプリザンターに取りに行かない()
+        public async Task プロジェクトのファイルを指定したコネクターはプリザンターに取りに行かない()
         {
             var h = new FakeHarness();
             await PleasanterMetadataFile.UpdateAsync(h.Connection, _directory);
 
             var designer = new FakeHarness();
-            var accessor = new PleasanterDbAccessor(designer.Inner, new[] { designer.Connection }, PleasanterMetadataFile.FromProject(_directory));
-            var tables = await accessor.GetCustomTableDefinitionsAsync("PL");
-            var orders = await accessor.GetCustomTableDefinitionsAsync("PL", "Orders");
+            var connector = new PleasanterConnector(designer.Connection, PleasanterMetadataFile.FromProject(_directory));
+            var tables = await connector.GetTableDefinitionsAsync();
+            var orders = await connector.GetTableDefinitionAsync("Orders");
 
             Assert.That(tables!.Select(e => e.Name), Is.EquivalentTo(new[] { "Customers", "Orders", "Tasks", "Many" }));
             Assert.That(orders!.Columns.Select(e => e.Name), Does.Contain("ClassA"));
             Assert.That(designer.Fake.Requests, Is.Empty);
-            Assert.That(Assert.ThrowsAsync<PleasanterException>(() => accessor.GetCustomTableDefinitionsAsync("PL", "Nothing"))!.Kind, Is.EqualTo(PleasanterErrorKind.NotFound));
+            Assert.That(Assert.ThrowsAsync<PleasanterException>(() => connector.GetTableDefinitionAsync("Nothing"))!.Kind, Is.EqualTo(PleasanterErrorKind.NotFound));
         }
 
         [Test]
         public async Task プロジェクトにファイルが無ければ表は無い()
         {
             var h = new FakeHarness();
-            var accessor = new PleasanterDbAccessor(h.Inner, new[] { h.Connection }, PleasanterMetadataFile.FromProject(_directory));
-            Assert.That(await accessor.GetCustomTableDefinitionsAsync("PL"), Is.Empty);
+            var connector = new PleasanterConnector(h.Connection, PleasanterMetadataFile.FromProject(_directory));
+            Assert.That(await connector.GetTableDefinitionsAsync(), Is.Empty);
             Assert.That(h.Fake.Requests, Is.Empty);
         }
 
@@ -187,7 +187,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         {
             var deploy = Deploy(await WriteProjectAsync(), new DateTime(2026, 1, 1, 10, 0, 0));
 
-            var h = new FakeHarness(editAccessor: (inner, connection) => new PleasanterDbAccessor(inner, new[] { connection }, PleasanterMetadataFile.FromDeployedDesign(deploy)));
+            var h = new FakeHarness(createConnector: connection => new PleasanterConnector(connection, PleasanterMetadataFile.FromDeployedDesign(deploy)));
             h.Fake.Rows[FakeHarness.CustomersId] = new() { new System.Text.Json.Nodes.JsonObject { ["ResultId"] = 1, ["Title"] = "アルファ" } };
             var list = await h.IO.GetListAsync(new SearchCondition("Customer") { Condition = Value("Name.Value", MatchComparison.Like, "アル") }, 0);
 
@@ -203,7 +203,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
             File.WriteAllText(Path.Combine(project, "app.clprj"), "{}");
             var deploy = Deploy(project, new DateTime(2026, 1, 1, 10, 0, 0));
 
-            var h = new FakeHarness(editAccessor: (inner, connection) => new PleasanterDbAccessor(inner, new[] { connection }, PleasanterMetadataFile.FromDeployedDesign(deploy)));
+            var h = new FakeHarness(createConnector: connection => new PleasanterConnector(connection, PleasanterMetadataFile.FromDeployedDesign(deploy)));
             var e = Assert.ThrowsAsync<PleasanterException>(() => h.IO.GetListAsync(new SearchCondition("Customer"), 0))!;
             Assert.That(e.Kind, Is.EqualTo(PleasanterErrorKind.NotFound));
             Assert.That(e.Message, Does.Contain("deploy the design again"));
@@ -213,8 +213,8 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         [Test]
         public async Task AppZipが無ければ表は無い()
         {
-            var h = new FakeHarness(editAccessor: (inner, connection) => new PleasanterDbAccessor(inner, new[] { connection }, PleasanterMetadataFile.FromDeployedDesign(_directory)));
-            Assert.That(await h.Accessor.GetCustomTableDefinitionsAsync("PL"), Is.Empty);
+            var h = new FakeHarness(createConnector: connection => new PleasanterConnector(connection, PleasanterMetadataFile.FromDeployedDesign(_directory)));
+            Assert.That(await h.Connector.GetTableDefinitionsAsync(), Is.Empty);
             Assert.That(h.Fake.Requests, Is.Empty);
         }
 
@@ -240,7 +240,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
             var deploy = Deploy(await WriteProjectAsync(), new DateTime(2026, 1, 1, 10, 0, 0));
             //本番では同じ表が別のサイト ID
             var h = new FakeHarness(edit: s => s.Sites["Customers"] = 99,
-                editAccessor: (inner, connection) => new PleasanterDbAccessor(inner, new[] { connection }, PleasanterMetadataFile.FromDeployedDesign(deploy)));
+                createConnector: connection => new PleasanterConnector(connection, PleasanterMetadataFile.FromDeployedDesign(deploy)));
             await h.IO.GetListAsync(new SearchCondition("Customer"), 0);
             Assert.That(h.Fake.Requests.Where(e => e.Action == "get").Select(e => e.Id).Distinct(), Is.EqualTo(new[] { 99L }));
         }

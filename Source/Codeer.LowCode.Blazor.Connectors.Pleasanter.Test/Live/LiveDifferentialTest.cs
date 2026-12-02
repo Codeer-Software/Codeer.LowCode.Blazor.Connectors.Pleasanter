@@ -136,7 +136,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
             Assert.That(view, Is.EqualTo(memory), c.Label);
         }
 
-        //SQL に日時の値が直接来たとき (本体は条件の値を列の型の日付にしてから渡すので、本体を通さない呼び出し)
+        //条件に日時の値が直接来たとき (本体は条件の値を列の型の日付にしてから渡すので、本体を通さない呼び出し)
         [TestCase("=")]
         [TestCase("<=")]
         [TestCase("<")]
@@ -145,9 +145,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test.Live
         public async Task 日付だけの列を時刻のある日時で比べてもViewの道とメモリの道が同じ(string op)
         {
             async Task<List<string>> QueryAsync(LiveHarness h, DateTime value)
-                => (await h.Accessor.QueryAsync(TestDesign.DataSourceName, $"select \"ResultId\" from \"Customers\" where \"DateA\" {op} @p0 order by \"ResultId\"",
-                        new() { ["@p0"] = new Codeer.LowCode.Blazor.DataIO.Db.ParamAndRawDbTypeName { Value = value } }))
-                    .Select(e => Convert.ToString(e["ResultId"], CultureInfo.InvariantCulture)!).ToList();
+                => await h.Connector.SelectIdsAsync("Customers", "ResultId", "DateA", ConnectorCalls.Comparison(op), value);
             foreach (var value in new[] { new DateTime(2026, 3, 10, 12, 0, 0), new DateTime(2026, 3, 10, 15, 45, 0), new DateTime(2026, 3, 10, 23, 0, 0), new DateTime(2026, 3, 10) })
             {
                 var view = await QueryAsync(new LiveHarness(), value);

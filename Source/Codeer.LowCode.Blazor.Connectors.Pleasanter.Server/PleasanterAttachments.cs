@@ -1,3 +1,11 @@
+using Codeer.LowCode.Blazor.DataIO;
+using Codeer.LowCode.Blazor.DataIO.Db;
+using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Repository;
+using Codeer.LowCode.Blazor.Repository.Data;
+using Codeer.LowCode.Blazor.Repository.Design;
+using Codeer.LowCode.Blazor.Repository.Match;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -8,9 +16,68 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
     /// 添付の列 (AttachmentsA など) の値の読み解き。値はプリザンターの AttachmentsHash の 1 列分と同じ形の JSON の配列の文字。
     /// 読むと [{"Guid","Name","Size",...}]。書くときに意味を持つのは、Base64 を持つ要素 (追加: Name・ContentType・Base64) と
     /// Deleted が true の要素 (削除: Guid) だけ。それ以外の要素 (読んだままのファイル) は送らない。
+    /// ホストのダウンロードの口は <see cref="GetAttachmentAsync"/> を呼ぶ。
     /// </summary>
-    static class PleasanterAttachments
+    public static class PleasanterAttachments
     {
+        /// <summary>添付のフィールド (クライアント用パッケージの PleasanterAttachmentsFieldDesign) の型の名前。このパッケージはクライアント用パッケージを参照しないので名前で見る。</summary>
+        internal const string AttachmentsFieldDesignTypeFullName = "Codeer.LowCode.Blazor.Connectors.Pleasanter.PleasanterAttachmentsFieldDesign";
+
+        /// <summary>
+        /// 添付のフィールドのファイル 1 つの中身を、現在の利用者の権限で読む (ホストのダウンロードの Controller から呼ぶ)。
+        /// 手順: モジュールがプリザンターのコネクターのデータソースで、フィールドが添付のフィールド (添付の列) であることを確かめる →
+        /// io の通常の読み出し (モジュール・行・フィールドの権限が効く) でそのレコードのそのフィールドを読む → その値に guid のファイルがあることを確かめる →
+        /// プリザンターから中身を読む (そのレコードの添付であることも確かめる)。
+        /// どれかが満たせなければ null (理由は区別しない。失敗でも例外を投げない)。
+        /// 連携用の API キーはテナント内のどの添付も読めるので、guid だけで中身を返す口をホストに作らない。
+        /// </summary>
+        /// <param name="db">io に渡したアクセサ (Connectors に PleasanterConnector を渡した DbAccessor)。</param>
+        /// <param name="io">現在の利用者の ModuleDataIO。</param>
+        /// <param name="designData">io と同じデザイン。</param>
+        public static async Task<PleasanterAttachmentFile?> GetAttachmentAsync(IDbAccessor db, ModuleDataIO io, DesignData designData, string? moduleName, string? id, string? fieldName, string? guid)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(moduleName) || string.IsNullOrEmpty(fieldName) || !IsGuid(guid)) return null;
+                if (!long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var recordId) || recordId <= 0) return null;
+
+                var module = designData.Modules.Find(moduleName);
+                if (module == null || string.IsNullOrEmpty(module.DataSourceName)) return null;
+                if (db.GetConnector(module.DataSourceName) is not PleasanterConnector connector) return null;
+                var field = module.Fields.FirstOrDefault(e => e.Name == fieldName);
+                if (field?.TypeFullName != AttachmentsFieldDesignTypeFullName) return null;
+                var dbColumn = field.GetDbColumn("Value");
+                if (string.IsNullOrEmpty(dbColumn)) return null;
+                var definition = await connector.GetDefinitionAsync(module.DbTable);
+                if (definition.FindColumn(dbColumn)?.Kind != PleasanterColumnKind.Attachments) return null;
+                var idField = module.Fields.OfType<IdFieldDesign>().FirstOrDefault();
+                if (idField == null || idField.DbColumn != definition.KeyColumn) return null;
+
+                var condition = new SearchCondition(moduleName)
+                {
+                    Condition = MultiMatchCondition.And(new FieldValueMatchCondition
+                    {
+                        SearchTargetVariable = idField.Name + ".Value",
+                        Comparison = MatchComparison.Equal,
+                        Value = MultiTypeValue.Create(recordId.ToString(CultureInfo.InvariantCulture)),
+                    }),
+                };
+                condition.SelectFields.Add(fieldName);
+                var rows = (await io.GetListAsync(condition, 0)).Items;
+                if (rows.Count != 1 || !rows[0].Fields.TryGetValue(fieldName, out var data) || data is not ValueFieldDataBase<string> value) return null;
+                var file = ReadFiles(value.Value).FirstOrDefault(e => string.Equals(e.Guid, guid, StringComparison.OrdinalIgnoreCase));
+                if (file.Guid == null) return null;
+
+                var binary = await connector.Connection.GetBinaryAsync(file.Guid);
+                if (binary.ReferenceId != recordId) return null;
+                return new PleasanterAttachmentFile(string.IsNullOrEmpty(file.Name) ? binary.FileName : file.Name, binary.Content);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         static readonly Regex GuidPattern = new("^[0-9A-Fa-f]{32}$", RegexOptions.CultureInvariant);
 
         /// <summary>送るときに ContentType が無いファイルの種類 (プリザンターは無いと text/plain にする)。</summary>

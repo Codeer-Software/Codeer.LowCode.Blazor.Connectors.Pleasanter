@@ -36,14 +36,14 @@ URL・JSON・SQL を手で書く必要はありません。
   "DataSources": [
     {
       "Name": "Pleasanter",
-      "DataSourceType": "PostgreSQL",
+      "DataSourceType": "Connector",
       "ConnectionString": "Provider=Pleasanter;Url=https://example.com/pleasanter/;ApiKey=xxxxxxxx;Sites=Customers:1300,Projects:1200"
     }
   ]
 }
 ```
 
-`DataSourceType` は `PostgreSQL` にします (プリザンター用の値はありません。コネクターが PostgreSQL の書き方で組まれた問い合わせを読み替えます)。
+`DataSourceType` は `Connector` にします (SQL のデータソースではないデータソースの種別です。プリザンターのデータソースかどうかは `ConnectionString` の `Provider=Pleasanter` で決まります)。
 
 | キー | 必須 | 内容 |
 |---|---|---|
@@ -69,24 +69,28 @@ URL・JSON・SQL を手で書く必要はありません。
 
 ### アプリ (サーバー)
 
-`ModuleDataIO` に渡す `IDbAccessor` を `PleasanterDbAccessor` で包みます。
+`ModuleDataIO` に渡す `DbAccessor` (Codeer.LowCode.Blazor.DbAccess の型) の `Connectors` に、プリザンターのコネクター (`PleasanterConnector`) を渡します。
+プリザンターのデータソース 1 つにコネクターを 1 つ作ります。
 
 ```csharp
 using Codeer.LowCode.Blazor.Connectors.Pleasanter.Server;
 
-DbAccess = new DbAccessor(SystemConfig.Instance.DataSources);
-var pleasanter = new PleasanterDbAccessor(DbAccess, PleasanterConnection.FromDataSources(SystemConfig.Instance.DataSources),
-    PleasanterMetadataFile.FromDeployedDesign(SystemConfig.Instance.DesignFileDirectory));
-ModuleDataIO = new CustomizedModuleDataIO(Design.DesignData, this, pleasanter, TemporaryFileManager);
+var metadataFile = PleasanterMetadataFile.FromDeployedDesign(SystemConfig.Instance.DesignFileDirectory);
+DbAccess = new DbAccessor(SystemConfig.Instance.DataSources)
+{
+    Connectors = PleasanterConnection.FromDataSources(SystemConfig.Instance.DataSources).Select(e => new PleasanterConnector(e, metadataFile)).ToArray(),
+};
+ModuleDataIO = new CustomizedModuleDataIO(Design.DesignData, this, DbAccess, TemporaryFileManager);
 ```
 
-3 つ目の引数で、サイトの定義 (メタ情報) を配られたデザインから読みます (下の「メタ情報はファイルから読む」)。
+`PleasanterConnector` の 2 つ目の引数で、サイトの定義 (メタ情報) を配られたデザインから読みます (下の「メタ情報はファイルから読む」)。
+モジュールを読み書きするほかの機能 (AI チャットのデータアクセスなど) にも、同じ `DbAccess` を渡してください。
 
 添付のフィールドを使うときは、下の「添付ファイル」の組み込みも足します。
 
 ### デザイナ
 
-`IDbAccessorFactory` の実装で `IDbAccessor` を包みます。
+`IDbAccessorFactory` の実装で、`DbAccessor` の `Connectors` にプリザンターのコネクターを渡します。
 
 ```csharp
 using Codeer.LowCode.Blazor.Connectors.Pleasanter.Designer;
@@ -94,7 +98,7 @@ using Codeer.LowCode.Blazor.Connectors.Pleasanter.Designer;
 public class DbAccessorFactory : IDbAccessorFactory
 {
     public IDbAccessor Create(DataSource[] dataSources)
-        => PleasanterDesignerInitializer.CreateDbAccessor(new DbAccessor(dataSources), dataSources);
+        => new DbAccessor(dataSources) { Connectors = PleasanterDesignerInitializer.CreateConnectors(dataSources) };
 }
 ```
 
@@ -188,7 +192,7 @@ protected override void OnStartup(StartupEventArgs e)
    PleasanterFieldsInitializer.Initialize();   //画面: AppInfoService のコンストラクタ / サーバー: Program.cs
    ```
 
-2. ダウンロードの口をアプリ (サーバー) の Controller に置きます。パスは `PleasanterAttachmentsFieldDesign.DownloadUrl`、判定は `PleasanterDbAccessor.GetAttachmentAsync` がします
+2. ダウンロードの口をアプリ (サーバー) の Controller に置きます。パスは `PleasanterAttachmentsFieldDesign.DownloadUrl`、判定は `PleasanterAttachments.GetAttachmentAsync` がします
    (現在の利用者の権限でそのレコードのそのフィールドを読み、そこにあるファイルのときだけ中身を返す。読めなければ null)
 
    ```csharp
@@ -199,7 +203,7 @@ protected override void OnStartup(StartupEventArgs e)
        [HttpGet(PleasanterAttachmentsFieldDesign.DownloadUrl)]
        public async Task<IActionResult> DownloadAsync(string? module, string? id, string? field, string? guid)
        {
-           var file = await dataService.Pleasanter.GetAttachmentAsync(dataService.ModuleDataIO, dataService.Design.DesignData, module, id, field, guid);
+           var file = await PleasanterAttachments.GetAttachmentAsync(dataService.DbAccess, dataService.ModuleDataIO, dataService.Design.DesignData, module, id, field, guid);
            if (file == null) return NotFound();
            Response.Headers.XContentTypeOptions = "nosniff";
            return File(file.Content, "application/octet-stream", SafeFileName(file.FileName));   //SafeFileName は Example の Controller
@@ -210,7 +214,7 @@ protected override void OnStartup(StartupEventArgs e)
    ファイル名は利用者が付けたものなので、応答のヘッダに入れる前に制御文字やパスの区切りを外してください。
    ファイル名と Guid だけで中身を返す口は作らないでください (連携用の API キーは、テナント内のどの添付も読めます)
 
-3. `PleasanterDbAccessor` を Controller から使えるようにします (Example では `DataService` の `Pleasanter` プロパティ)
+3. `ModuleDataIO` に渡した `IDbAccessor` (上のコネクターを渡した `DbAccessor`) を Controller から使えるようにします (Example では `DataService` の `DbAccess` プロパティ)
 
 デザイナは `PleasanterDesignerInitializer.Initialize` がフィールドをツールボックスに出すので、足すものはありません。
 
@@ -314,22 +318,26 @@ protected override void OnStartup(StartupEventArgs e)
 
 - 更新・削除は、先にそのサイトにそのレコードがあるか (楽観ロックの条件も含めて) を確かめてから送ります
 - 空にした項目は、文字は空・数値は空 (空を持てない項目は 0)・日付はプリザンターの空の日付・チェックはなしで送ります
+- 作成では、空の項目は送りません (その項目に何が入るかはプリザンターが決めます。項目に既定値を設定しているサイトでは確かめてください)
 - プリザンターの入力の検証で止められたときは、保存がエラーになります
 - **プリザンターへの保存はレコード 1 件ごとに確定します。ロールバックはしません。** 同じ保存の中のほかの処理が失敗しても戻りません。
   親と子を一緒に保存する画面や、プリザンターと DB を一緒に書く画面は、途中まで保存された状態が起こりえます。そろっていないと困る組み合わせは、画面を分けてください
-- 一括の追加は 1 件ずつ作ります。途中で失敗したときは、エラーのメッセージに作成済みの件数が入ります (作成済みのレコードは残ります)
+- 複数のレコードの追加は 1 件ずつ作ります。途中で失敗したとき、作成済みのレコードは残ります (どのレコードが残ったかは、保存の結果の `UnrevertedRecords` でアプリが受け取れます。Example は利用者へのメッセージに書き添えています)
 - **楽観ロックは「先に確かめる」だけです。** 確かめてから書くまでのわずかな間に入った別の更新は防げません
+- 楽観ロックで比べる更新日時は秒までです (プリザンターの API が秒までしか返さないため)。読んだのと同じ秒のうちに入った別の更新は、見分けられません
 - 書き込みを送ったあと応答を受け取れなかった場合は、実行されたかどうかが分かりません。コネクターはやり直さず (二重に作らないため)、`WriteResultUnknown` のエラーにします。プリザンター側で結果を確かめてください
 
 ### ExecuteSqlField (拡張 SQL)
 
-ExecuteSqlField のコマンドの種類をストアドプロシージャにすると、プリザンターの拡張 SQL を呼べます。コマンドのテキストが拡張 SQL の名前 (`Name`) です。SQL 文は実行できません。
+ExecuteSqlField のコマンドの種類をストアドプロシージャにすると、プリザンターの拡張 SQL を呼べます。コマンドのテキストが拡張 SQL の名前 (`Name`) です。SQL 文は実行できません (SQL 文の ExecuteSqlField のあるモジュールは保存もエラーになります)。
 
 - プリザンターの `App_Data/Parameters/ExtendedSqls` に拡張 SQL を置き、API から使えるようにします (`"Api": true`)。連携用の利用者の API キーで呼びます
-- 入力のパラメータの名前は、モジュールのフィールドの DbColumn と同じにします (一致しないパラメータは送られません)。その名前が拡張 SQL の中の `@名前` になります (プリザンターの表を持つモジュールでは列名なので `@ClassA` のようになります)。日付と日時は日時として渡ります。値の無いパラメータは渡せません (プリザンターがエラーにします)
-- 結果は、拡張 SQL が返す最初の表の最初の行です。出力のパラメータには同じ名前の列の値が入ります。値を 1 つ返す呼び方 (Scalar) では先頭の列の値が戻り値です。更新の件数は分かりません (-1)
+- 入力のパラメータの名前は、モジュールのフィールドの DbColumn と同じにします (一致しないパラメータは送られません)。その名前が拡張 SQL の中の `@名前` になります (プリザンターの表を持つモジュールでは列名なので `@ClassA` のようになります)。
+  値はフィールドの値のまま渡ります (パラメータの型の設定は使いません)。数値と真偽はそのまま、日付と日時は日時 (`yyyy-MM-ddTHH:mm:ss`)、時刻は `HH:mm:ss` の文字です。値の無いパラメータは渡せません (プリザンターがエラーにします)
+- 結果は、拡張 SQL が返す最初の表の最初の行です。出力のパラメータには同じ名前の列の値が入ります。実行の結果 (戻り値) と、方向が戻り値のパラメータは、先頭の列の値です (行が無ければ空)。更新の件数は分かりません
 - 書き込みとして扱い、失敗してもやり直しません。拡張 SQL が無い・API から使えない・パラメータが足りない・SQL のエラーは、プリザンターがどれも同じ応答を返すので、
   `WriteResultUnknown` のエラーになります (メッセージに考えられる理由が入ります)。実行されたかどうかはプリザンター側で確かめてください
+- 拡張 SQL がしたことは、保存がその後で失敗しても戻りません
 
 ## プリザンターのログインを使うシングルサインオン
 

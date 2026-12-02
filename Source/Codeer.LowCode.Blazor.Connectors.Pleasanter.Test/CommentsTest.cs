@@ -43,10 +43,8 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         [Test]
         public async Task 作成で空でない文字を送り空は送らない()
         {
-            await _h.Accessor.InsertAsync(TestDesign.DataSourceName, "insert into \"Customers\"(\"Title\",\"Comments\") values(@p0,@p1) returning \"ResultId\"",
-                new() { ["@p0"] = "新規", ["@p1"] = "最初のコメント" });
-            await _h.Accessor.InsertAsync(TestDesign.DataSourceName, "insert into \"Customers\"(\"Title\",\"Comments\") values(@p0,@p1) returning \"ResultId\"",
-                new() { ["@p0"] = "新規2", ["@p1"] = string.Empty });
+            await _h.Connector.InsertAsync("Customers", "ResultId", ("Title", "新規"), ("Comments", "最初のコメント"));
+            await _h.Connector.InsertAsync("Customers", "ResultId", ("Title", "新規2"), ("Comments", string.Empty));
 
             var bodies = _h.Fake.WriteRequests.Select(e => e.Json).ToList();
             Assert.That(bodies[0]["Comments"]!.GetValue<string>(), Is.EqualTo("最初のコメント"));
@@ -56,9 +54,9 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
         [Test]
         public async Task 更新で空でない文字を送り空やnullだけなら更新しない()
         {
-            await _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "update \"Customers\" set \"Comments\"=@p0 where \"ResultId\"=@pid0", new() { ["@p0"] = "追記", ["@pid0"] = 1L });
-            await _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "update \"Customers\" set \"Comments\"=@p0 where \"ResultId\"=@pid0", new() { ["@p0"] = null, ["@pid0"] = 1L });
-            await _h.Accessor.ExecuteAsync(TestDesign.DataSourceName, "update \"Customers\" set \"Comments\"=@p0 where \"ResultId\"=@pid0", new() { ["@p0"] = string.Empty, ["@pid0"] = 1L });
+            await _h.Connector.UpdateAsync("Customers", "ResultId", 1m, ("Comments", "追記"));
+            await _h.Connector.UpdateAsync("Customers", "ResultId", 1m, ("Comments", null));
+            await _h.Connector.UpdateAsync("Customers", "ResultId", 1m, ("Comments", string.Empty));
 
             var update = _h.Fake.WriteRequests.Single();
             Assert.That(update.Action, Is.EqualTo("update"));

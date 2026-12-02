@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
 {
     /// <summary>
-    /// 本体の日付の軸 (DateGroup) の集計。本体は PostgreSQL の丸めの式 (date_trunc) を書き、コネクターはそれをメモリで同じ意味に計算する。
+    /// 本体の日付の軸 (DateGroup) の集計。本体は区切り・年度の開始月・時差を部品 (ConnectorAggregateGroup) で渡し、コネクターはそれをメモリで計算する。
     /// </summary>
     public class AggregateDateBucketTest
     {

@@ -13,7 +13,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Test
     {
         [Test]
         public void サーバーが名前で見る型の名前と一致する()
-            => Assert.That(typeof(PleasanterAttachmentsFieldDesign).FullName, Is.EqualTo(PleasanterDbAccessor.AttachmentsFieldDesignTypeFullName));
+            => Assert.That(typeof(PleasanterAttachmentsFieldDesign).FullName, Is.EqualTo(PleasanterAttachments.AttachmentsFieldDesignTypeFullName));
 
         [Test]
         public void デザインとデータはJSONで型ごと往復する()

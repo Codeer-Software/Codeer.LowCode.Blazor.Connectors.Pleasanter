@@ -22,20 +22,23 @@
 ```json
 {
   "Name": "Pleasanter",
-  "DataSourceType": "PostgreSQL",
+  "DataSourceType": "Connector",
   "ConnectionString": "Provider=Pleasanter;Url=https://example.com/pleasanter/;ApiKey=...;Sites=Customers:1300,Projects:1200"
 }
 ```
 
-アプリとデザイナの `IDbAccessor` を包みます。
+アプリとデザイナの `DbAccessor` (Codeer.LowCode.Blazor.DbAccess の型) の `Connectors` に、プリザンターのコネクターを渡します。
 
 ```csharp
 //アプリ (サーバー)。サイトの定義は、配られたデザインに入っているメタ情報のファイルから読む
-var pleasanter = new PleasanterDbAccessor(new DbAccessor(dataSources), PleasanterConnection.FromDataSources(dataSources),
-    PleasanterMetadataFile.FromDeployedDesign(designFileDirectory));
+var metadataFile = PleasanterMetadataFile.FromDeployedDesign(designFileDirectory);
+var dbAccess = new DbAccessor(dataSources)
+{
+    Connectors = PleasanterConnection.FromDataSources(dataSources).Select(e => new PleasanterConnector(e, metadataFile)).ToArray(),
+};
 
 //デザイナ (サイトの定義は、Tools > プリザンターのメタ情報を更新 でプロジェクトに保存したファイルから読む)
-var pleasanter = PleasanterDesignerInitializer.CreateDbAccessor(new DbAccessor(dataSources), dataSources);
+var dbAccess = new DbAccessor(dataSources) { Connectors = PleasanterDesignerInitializer.CreateConnectors(dataSources) };
 ```
 
 設定の項目・モジュールの作り方・動きと制限は [Docs/Pleasanter.md](Docs/Pleasanter.md) にあります。

@@ -43,7 +43,7 @@
 プリザンターは SQL Server・PostgreSQL・MySQL に対応している。このコネクターを確かめたのは PostgreSQL のプリザンターだけ。
 
 - API を通す今の形: 文字の比較 (大文字・小文字・全角半角・照合) とメモリでの並びが、DB の照合によっては View の道とメモリの道で変わりうる。メモリでの評価は PostgreSQL のプリザンターに合わせてある
-- DB 直モード: `DataSourceType` を実物の DB に合わせて書くことになる (今は一律 `PostgreSQL`)。値を揃える式は DB ごとに書き分ける。WITH は 3 つとも使える (MySQL は 8.0 以降)
+- DB 直モード: `DataSourceType` を実物の DB に合わせて書くことになる (今は一律 `Connector`)。値を揃える式は DB ごとに書き分ける。WITH は 3 つとも使える (MySQL は 8.0 以降)
 - 順番の案: DB 直モードを PostgreSQL で先に作って突き合わせを通し、SQL Server と MySQL は式の書き分けと環境の用意を後から足す
 
 ## 3. 添付のフィールドの残り (2026-11-20)
