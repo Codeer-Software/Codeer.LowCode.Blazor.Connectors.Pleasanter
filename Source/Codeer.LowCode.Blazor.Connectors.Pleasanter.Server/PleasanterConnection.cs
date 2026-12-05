@@ -48,9 +48,8 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             settings.Validate();
             Settings = settings;
             _handler = handler;
-            //リダイレクトには従わない (本文の API キーが別の宛先へ送られるため)。接続は数分で張り直す (DNS の変更に追従する)
             _http = handler == null
-                ? new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+                ? new HttpClient(settings.CreateHandler())
                 : new HttpClient(handler, false);
             _http.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds);
         }
@@ -65,6 +64,8 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             {
                 var settings = PleasanterConnectionSettings.FromDataSource(dataSource);
                 if (settings == null) continue;
+                //誤った設定を、正しい設定で作った既存の接続に相乗りさせない (同じキーになる書き方がある)
+                settings.Validate();
                 list.Add(_shared.GetOrAdd(settings.GetIdentityKey(), _ => new PleasanterConnection(settings)));
             }
             return list;
@@ -365,6 +366,9 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             }
             catch (Exception e)
             {
+                //TLS の握手が成り立たなかった (連携用の接続と同じ案内)
+                if (e is HttpRequestException && e.InnerException is System.Security.Authentication.AuthenticationException)
+                    return PleasanterSessionResult.Failed("Could not establish a TLS connection to Pleasanter. Usually the server certificate is not trusted: install a certificate trusted by this machine on the Pleasanter server, or set CertificateThumbprint in the connection string.");
                 //例外のメッセージにはホスト名が入ることがあるので型名だけ
                 return PleasanterSessionResult.Failed("Could not check the session with Pleasanter: " + e.GetType().Name);
             }
@@ -388,7 +392,7 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
         {
             if (_sessionHttp != null) return _sessionHttp;
             var http = _handler == null
-                ? new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+                ? new HttpClient(Settings.CreateHandler())
                 : new HttpClient(_handler, false);
             http.Timeout = TimeSpan.FromSeconds(Settings.TimeoutSeconds);
             return Interlocked.CompareExchange(ref _sessionHttp, http, null) ?? http;
@@ -398,10 +402,15 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
 
         const int MaxAttempts = 4;
 
+        //接続が出来る前の失敗 (名前の解決・接続・TLS・プロキシ)。要求は送られていない。HTTP の送信を差し替えたとき (テスト・プロキシ) など、分類の無い例外は「送られたかもしれない」として扱う
+        static bool IsNotSent(Exception e)
+            => e is HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError };
+
         /// <summary>
         /// POST で送る (本文に ApiVersion 1.1 と ApiKey を足す)。成功は「HTTP 200 かつ JSON の StatusCode が 200」。
         /// 読み出し (isRead) は 502 / 503 / 504・通信の失敗を 3 回までやり直す (429 は日次の上限のこともあるのでやり直さない)。
         /// 書き込みはやり直さず、送ったあと応答を受け取れなかった・5xx・想定外の応答なら「結果不明」。リダイレクト (3xx) には従わずエラー。
+        /// つながる前の失敗 (名前の解決・接続・TLS) は何も送られていないので、書き込みでも「結果不明」にしない。TLS の失敗はやり直さない。
         /// </summary>
         internal async Task<JsonDocument> SendAsync(string url, JsonObject? body, bool isRead)
         {
@@ -423,6 +432,13 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
                     }
                     catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException || e is IOException)
                     {
+                        //TLS の握手が成り立たなかった (多くはサーバー証明書を信頼できないとき。バージョンの不一致・TLS でない相手も同じ形の例外)。要求も API キーも送られていない
+                        if (e is HttpRequestException && e.InnerException is System.Security.Authentication.AuthenticationException)
+                            throw new PleasanterException("Could not establish a TLS connection to Pleasanter, so nothing was sent. Usually the server certificate is not trusted: install a certificate trusted by this machine on the Pleasanter server, or set CertificateThumbprint in the connection string to the thumbprint of its certificate.",
+                                PleasanterErrorKind.ServiceUnavailable, e);
+                        //書き込みでも、つながる前の失敗なら「結果不明」にしない (送られていない)
+                        if (!isRead && IsNotSent(e))
+                            throw new PleasanterException("Could not connect to Pleasanter, so nothing was sent.", PleasanterErrorKind.ServiceUnavailable, e);
                         if (!isRead)
                             throw new PleasanterException("The request was sent to Pleasanter but no response was received. Whether it was processed is unknown. Check the record in Pleasanter before retrying.",
                                 PleasanterErrorKind.WriteResultUnknown, e);

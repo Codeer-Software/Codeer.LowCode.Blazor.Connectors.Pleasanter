@@ -5,7 +5,7 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-		<Version>0.1.0</Version>
+		<Version>0.1.1</Version>
 		<Authors>Codeer</Authors>
 		<Company>Codeer</Company>
 		<Description>Pleasanter connector for Codeer.LowCode.Blazor. Binds modules to Pleasanter sites (tables) as a data source (list, search, create, update and delete through the Pleasanter API with an API key) and checks the Pleasanter session of a browser for single sign-on.</Description>
@@ -16,7 +16,7 @@
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
-		<PackageReleaseNotes>Initial release.</PackageReleaseNotes>
+		<PackageReleaseNotes>Added CertificateThumbprint to the connection string. Improved handling of connection failures.</PackageReleaseNotes>
 		<PackageId>Codeer.LowCode.Blazor.Connectors.Pleasanter.Server</PackageId>
 	</PropertyGroup>
 

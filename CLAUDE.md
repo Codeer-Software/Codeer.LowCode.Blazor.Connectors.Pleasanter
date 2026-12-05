@@ -39,6 +39,7 @@ Source/
 │   ├── PleasanterDesignerInitializer.cs # Initialize(env) = SpecDocs の登録・添付のフィールドをツールボックスに出す / Setup(env) = Tools のメニュー (メタ情報の更新) / CreateConnectors (定義はプロジェクトのメタ情報のファイルから読む)
 │   └── SpecDocs/Pleasanter.md           # AI がプリザンターのモジュールを設計するための仕様 (デザイン側のことだけを書く)
 ├── Codeer.LowCode.Blazor.Connectors.Pleasanter.Test/     # NUnit。HTTP の偽物 (Harness/FakePleasanter) の単体テストと、実物のプリザンターを相手にした結合テスト (Live/)
+├── Codeer.LowCode.Blazor.Connectors.Pleasanter.DesignerTest/   # NUnit の GUI テスト。Example のデザイナを起動して Friendly で操作する (FileMaker / NetSuite の DesignerTest と同じ作り。プリザンターのサーバーは使わない)
 └── Example/                                              # サンプル (パッケージにしない)。動かし方は Docs/Example.md
     ├── LowCodeApp.Designer/         # コネクターを組み込んだデザイナ (WPF・net8)。結線の見本 (App.xaml.cs / DbAccessorFactory.cs)。Design の AppUser のため Extras.Designer も組み込む
     ├── LowCodeApp.Server/ LowCodeApp.Client/ LowCodeApp.Client.Shared/   # Web アプリ (net10)。Starter の Cookie ホストを書き出したもの (FileMaker 版の Example と同じ)
@@ -76,6 +77,23 @@ PLEASANTER_TEST_APIKEY_FILE=<API キーを書いたファイルのパス> dotnet
   (`"C:/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" <csproj> -restore -m:1 -v:m -p:UseSharedCompilation=false`)。
   `Example/LowCodeApp.Server` (net10) は dotnet CLI (`MSBUILDDISABLENODEREUSE=1 dotnet build Example/LowCodeApp.Server -m:1`)
 
+### GUI テスト (DesignerTest)
+
+`DesignerTest` も WPF なので VS の MSBuild でビルドする (ビルドすると Example のデザイナも先にビルドされる)。テストの実行は別コマンドで `dotnet test` (出力の dll を渡す)。
+
+```bash
+cd Source
+MSBUILDDISABLENODEREUSE=1 "C:/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" Codeer.LowCode.Blazor.Connectors.Pleasanter.DesignerTest/Codeer.LowCode.Blazor.Connectors.Pleasanter.DesignerTest.csproj -restore -m:1 -v:m -p:UseSharedCompilation=false
+dotnet test Codeer.LowCode.Blazor.Connectors.Pleasanter.DesignerTest/bin/Debug/net8.0-windows/Codeer.LowCode.Blazor.Connectors.Pleasanter.DesignerTest.dll --no-build
+```
+
+- 実行するとデザイナの画面が実際に立ち上がる (テストごとに起動して閉じる)。操作中はマウス・キーボードに触らない。CLB のライセンスを登録したマシンで動かす
+- デザインはテストごとの一時フォルダ (`%TEMP%/PleasanterDesignerTest/<guid>/App`) に作る: プリザンターのデータソース 1 つ (表 Customers) とそれを使うモジュール 1 つ。app.clprj の Versions は `Example/Design/app.clprj` から写す (無いとデザインの移行のモーダルが出て止まる)
+- プリザンターのサーバーは使わない。接続文字列の Url は接続を受けてすぐ切るだけのポート (`Harness/ConnectionCounter`) で、接続が来ないこと (デザイナが取りに行かないこと) も確かめる。API キーは架空の値。メタ情報「あり」は ServerFiles に `pleasanter.Pleasanter.metadata.json` を置いて作る
+- 1 回の起動に上限 (120 秒) があり、超えるとそのテストが起動したデザイナだけを止める。WebView (Blazor) の中は触れないので、デザインチェックは対象プロセスの中の API を直接呼ぶ
+- テスト (5 件。誤った接続文字列は TestCase 2 つ): メタ情報のファイルが無い → デザインチェックが本体の「表が無い」1 件 + メタ情報の更新の案内 1 件・出力の一覧で案内の行をダブルクリックすると全体設定のタブが開きエラーにならない / ファイルがある → 0 件 /
+  `Sites` が空 → 案内が出ない / 接続文字列が誤り (ApiKey なし・Sites の書き方の誤り) → 開ける・デザインチェックに「接続文字列に誤りがあります」1 件 (案内は出ない)・その行のダブルクリックと更新のメニューでも落ちない (更新は MessageWindow のエラー)
+
 ## 設計: 本体のデータソースのコネクター (IDataSourceConnector)
 
 本体の `IDataSourceConnector` (`Codeer.LowCode.Blazor.DataIO.Connectors`) を実装する (`PleasanterConnector`)。
@@ -105,8 +123,11 @@ Provider=Pleasanter;Url=https://example.com/pleasanter/;ApiKey=...;Sites=Project
 - `ApiKey`: 連携用の利用者の API キー (接続文字列ごと秘密として扱う)
 - `Sites`: `表名:サイトID` の並び。**表名 (モジュールの DbTable) はここで付ける別名**。検証と本番でサイト ID が違ってもデザインは変わらない。ここに無いサイトは触れない。別名は英数字と `_`。重複・不正な ID は設定エラー
 - `MaxRows` (既定 10000): ページングなしの読み出し・メモリで評価する読み出しで受け取る行の上限。超えたらエラー (黙って切り捨てない)
-- `TimeoutSeconds` (既定 100)・`EmptyDate` (既定 `1899-12-30`。プリザンターが空の日付として返す値 = OLE 日付の 0 の固定値で、General.json の MinTime ではない。空にする書き込みが効くのはこの値が MinTime (既定 1900/1/1) より前だから。MinTime を 1899-12-30 より前にした環境では空にできない = 未確認)
-- 書き方の誤りは黙って既定値にしない (`PleasanterException`)。メッセージに API キーを入れない
+- `TimeoutSeconds` (既定 100。上限は `HttpClient.Timeout` に収まる `int.MaxValue / 1000` = 2147483。超えたら `Validate` で `PleasanterException`)・`EmptyDate` (既定 `1899-12-30`。プリザンターが空の日付として返す値 = OLE 日付の 0 の固定値で、General.json の MinTime ではない。空にする書き込みが効くのはこの値が MinTime (既定 1900/1/1) より前だから。MinTime を 1899-12-30 より前にした環境では空にできない = 未確認)
+- `CertificateThumbprint` (既定 空): 信頼するサーバー証明書の拇印 (SHA-256 = 64 桁 / SHA-1 = 40 桁の 16 進。`:` と空白は無視・大文字小文字を区別しない)。空なら OS の検証だけ。下の「接続」の「証明書」
+- 書き方の誤りは黙って既定値にしない (`PleasanterException`)。メッセージに API キーを入れない。
+  `Sites` の誤っている部分を文言に出すのは、英数字・`_`・`:`・空白だけで 60 文字までのときだけ (`InvalidSites`)。それ以外は "an entry in Sites is invalid"。
+  区切りの誤り (`Sites=Customers:1300,ApiKey=...`) でほかの項目の値が `Sites` に紛れ込み、その文言がデザイナのデザインチェックに出るため。テスト: `SettingsTest`
 
 ### 公開の型
 
@@ -288,6 +309,16 @@ SQL 文 (`CommandType = Sql`) は本体が断る (コネクターに来ない。
 - 全部 POST・JSON。本文に `ApiVersion: 1.1` と `ApiKey`。**成功は「HTTP 200 かつ JSON の StatusCode が 200」。** リダイレクトには従わない (本文の API キーが別の宛先へ送られるため) → エラー
 - 分類: HTTP が成功で JSON の StatusCode があればその値、なければ HTTP の状態で 401 Authentication / 403 Forbidden / 404 NotFound / 429・5xx ServiceUnavailable / ほかの 4xx InvalidRequest / それ以外 Unknown。応答の `Message` を入れる。API キー・ホスト名は入れない (通信の失敗の詳細は InnerException だけ)
 - 再試行: 読み出しは 502 / 503 / 504・通信の失敗を 3 回まで (最大 4 回・指数の待ち)。429 はやり直さない (日次の上限のこともある)
+- つながる前の失敗: 書き込みを送ったあとの通信の失敗・タイムアウトは `WriteResultUnknown` だが、つながる前の失敗 (`HttpRequestException.HttpRequestError` が NameResolutionError / ConnectionError / SecureConnectionError / ProxyTunnelError = `IsNotSent`) は送られていないので、
+  書き込みでも `ServiceUnavailable` ("Could not connect to Pleasanter, so nothing was sent.")。TLS の握手の失敗 (InnerException が `AuthenticationException`) は先に判定し、読み出しでもやり直さずに `CertificateThumbprint` を案内する専用のメッセージ (`ServiceUnavailable`)。
+  分類の無い例外 (HTTP の送信を差し替えたとき)・タイムアウトは今までどおり結果不明。テスト: `ConnectionTest` (差し替えのハンドラーと、誰も待ち受けていないポートへの本物のソケット)。
+  前提 (本文のある要求は、送った後に切られても SocketsHttpHandler が自動で送り直さない = 送り直しの接続の失敗を「送られていない」と見誤らない) は `WriteNotRetriedTest` が本物のソケットで固定する
+  (keep-alive の同じ接続で書き込みを全部読んでから応答なしで切り、待ち受けも止める → 書き込みの要求は 1 件・`WriteResultUnknown`・.NET の分類は ResponseEnded)。
+  セッションの確認 (`VerifySessionAsync`) も TLS の握手の失敗は型名でなく `CertificateThumbprint` を案内する文言の Failed
+- 証明書 (`CertificateThumbprint`): 送信の口は `PleasanterConnectionSettings.CreateHandler` の 1 か所 (連携用の接続と `VerifySessionAsync` の接続の両方)。OS の検証に通る証明書はそのまま通し、通らないときだけ、サーバー証明書の拇印 (桁数で SHA-256 / SHA-1 を選ぶ) が一致すれば信頼する。
+  検証を無効にする設定は作らない (API キーをなりすましに渡しうる。指定した 1 枚だけ信頼する)。桁数・文字が正しくなければ `Validate` でエラー (`FromDataSources` も接続を探す前に `Validate` する = 誤った拇印を正しい既存の接続に相乗りさせない)。
+  同じ接続かの判定 (`GetIdentityKey`) にも正規化した拇印が入る。拇印の合わない接続は TLS で止まり、HTTP の要求 (API キー・Cookie) は送られない。
+  テスト: `SettingsTest` (読み取り・Validate・GetIdentityKey・FromDataSources) / `CertificateThumbprintTest` (テストの中で作った自己署名の証明書の https の Kestrel で)
 - 定義 (メタ情報のファイルを渡さないとき): 表ごとに `api/items/{siteId}/getsite` を最初の 1 回読んで接続が生きている間持つ (サイトの設定を変えたらアプリを再起動する)。応答の `SiteId` と `ReferenceType` (Results / Issues) を確かめる。
   Wiki・フォルダ・ダッシュボードなどのサイト・サイト統合 (`IntegratedSites`) のサイトは理由つきのエラー
 
@@ -325,11 +356,14 @@ SQL 文 (`CommandType = Sql`) は本体が断る (コネクターに来ない。
 | 呼ぶもの | 呼ぶ所 | 内容 |
 |---|---|---|
 | `PleasanterDesignerInitializer.Initialize(DesignerEnvironment)` | `OnStartup` の `base.OnStartup(e)` より前 | `SpecDocs/*.md` (埋め込み) を `SpecDocCatalog` に登録する (ai-refresh が `_specs/Pleasanter.md` に書き出す)。デザイナの環境を覚え、下の IDbAccessor がプロジェクトのフォルダを知る |
-| `PleasanterDesignerInitializer.Setup(DesignerEnvironment)` | `base.OnStartup(e)` の後 | メニュー Tools > プリザンターのメタ情報を更新 (英語の UI では Update Pleasanter Metadata) |
+| `PleasanterDesignerInitializer.Setup(DesignerEnvironment)` | `base.OnStartup(e)` の後 | メニュー Tools > プリザンターのメタ情報を更新 (英語の UI では Update Pleasanter Metadata) とデザインチェックの案内 (下) |
 | `PleasanterDesignerInitializer.CreateConnectors(dataSources)` | `IDbAccessorFactory` の実装 (`DbAccessorFactory.cs`。`new DbAccessor(dataSources) { Connectors = CreateConnectors(dataSources) }`) | 接続ごとの `new PleasanterConnector(connection, PleasanterMetadataFile.FromProject(プロジェクトのフォルダ))` の配列 (`IDataSourceConnector[]`)。プリザンターの表の定義はファイルから読む (プリザンターに取りに行かない)。プロジェクトを開いていなければファイルを渡さない (getsite を読む) |
 
 - メタ情報の更新: デザイナの設定のデータソースのうちプリザンター用のもの全部について、`PleasanterMetadataFile.UpdateAsync` でプロジェクトのサーバー専用ファイル `pleasanter.<データソース名>.metadata.json` を書き、データベースの表示を読み直す。次のデプロイで Web アプリへ配られる。
   プリザンターのデータソースが無ければトーストで知らせる。失敗はメッセージのウィンドウ (前のファイルは残る)
+- メタ情報が無いときの案内: プリザンターのデータソースを使うモジュールがあり、そのデータソースの表が 1 つも読めない (メタ情報のファイルが無い) とき、データソースごとに 1 件
+  「プリザンターのデータソース '…' のメタ情報がありません。メニューの Tools > プリザンターのメタ情報を更新 を実行してください。」(位置なしの `AppSettingsDesignCheckInfo`)。`Sites` が空のデータソースは案内しない (更新しても表は出ない)
+- デザイナ: 接続文字列が誤っているデータソース (読み取り・検証 = `Validate` で落ちるもの) は `CreateConnectors` が飛ばす (`GetValidConnections`。例外にするとプロジェクトを開いた時点でデザイナが落ちるため)。開くと本体の「データベース '…' へ接続できません。」のトースト。モジュールが使っていれば `CheckMetadata` が「プリザンターのデータソース '…' の接続文字列に誤りがあります: <検証の文言>」を 1 件出し (`CreateSettingsError`)、メタ情報の案内は出さない。メタ情報の更新は検証の文言のエラー (MessageWindow)
 - headless (CLI) の専用のサブコマンドは無い (FileMaker 版と同じ)。headless のデザイナも `IDbAccessorFactory` を通るので、表の定義は保存したファイルから読む。ファイルの更新はメニューから
 - `SpecDocs/Pleasanter.md`: AI (デザインを作る Claude Code) 向けの仕様。接続文字列の見分け方・表名 (Sites の別名)・列名 (内部の列名)・列の種類とフィールド・選択肢 → Enum・リンク → LinkField・読み取り専用の列・
   検索と集計で使える / 使えないもの・保存・やってはいけないこと。**ライブラリの仕様だけを書く** (Example のホストの挙動・SSO は書かない)。章立ては FileMaker 版の SpecDocs に揃える
