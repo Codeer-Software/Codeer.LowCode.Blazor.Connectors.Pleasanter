@@ -62,45 +62,14 @@ WPF のプロジェクトは dotnet CLI ではなく Visual Studio の MSBuild �
 
 ### 実物を相手にしたテスト (`Live/`) の環境を作る
 
-前任者は、プリザンター 1.5.9.1 を手元でソースから動かし (`http://localhost:59803/`)、DB は検証用の PostgreSQL にしていました。同じ環境を作る手順です。
+手順は [TestEnvironment.md](TestEnvironment.md) にあります。Claude Code に読ませれば、担当者と会話しながら何も無い PC にプリザンターを立ててテストを通せるように書いてあります。要点は次のとおりです。
 
-1. **PostgreSQL を用意する**。業務のデータの無い検証専用のものにします (テストがサイトを作って消します)
-2. **プリザンターを取ってくる**。`git clone https://github.com/Implem/Implem.Pleasanter.git` → `git checkout Pleasanter_1.5.9.1`
-3. **DB の接続文字列を渡す**。`Implem.Pleasanter/App_Data/Parameters/Rds.json` の `Dbms` は既定で `PostgreSQL` です。
-   接続文字列はファイルに書かず、環境変数 `Implem.Pleasanter_Rds_PostgreSQL_SaConnectionString` / `..._OwnerConnectionString` / `..._UserConnectionString` で渡せます (プリザンターが `Rds.json` の値が空のときに読む名前)
-4. **DB を作る**。同じ環境変数のまま `Implem.CodeDefiner` を `_rds` で実行します (プリザンターの公式の手順と同じ)
-5. **拡張 SQL を置く**。`Implem.Pleasanter/App_Data/Parameters/ExtendedSqls/` に次の 2 つを置きます。無ければそのテスト (`Live/LiveExtendedSqlTest`) だけ Ignore になります
-   - `ClbWhoAmI.json`: このリポジトリの `Source/Example/Pleasanter/ExtendedSqls/ClbWhoAmI.json` をそのままコピー
-   - `ClbConnectorTestEcho.json`: リポジトリに入っていないので、次の内容で作ります
+- 検証専用の PostgreSQL と、プリザンター 1.5.9.1 (タグ `Pleasanter_1.5.9.1`) をソースから動かす (`http://localhost:59803/`)。DB の接続文字列はファイルに書かず、ユーザーの環境変数で渡す
+- プリザンターに拡張 SQL `ClbWhoAmI` と `ClbConnectorTestEcho` を置く
+- 最上位にサイトを作れる利用者の API キーを、リポジトリの外の 1 行だけのファイルに置き、`PLEASANTER_TEST_APIKEY_FILE` で渡す。テストは自分でサイトを作って最後に消す
+- 前任者は手元ではない PostgreSQL を使っていたので、手元の PostgreSQL でプリザンターの既定の設定のままで足りるかは確かめていません (TestEnvironment.md の「PostgreSQL についての注意」)
 
-     ```json
-     {
-         "Name": "ClbConnectorTestEcho",
-         "Api": true,
-         "CommandText": "SELECT CAST(@Text AS text) AS \"Text\", CAST(@Number AS numeric) + 1 AS \"NumberPlusOne\", @ipU AS \"UserId\";"
-     }
-     ```
-
-6. **ビルドして起動する**。`dotnet run --project Implem.Pleasanter/Implem.Pleasanter.csproj --launch-profile Implem.Pleasanter.NetCore` (`http://localhost:59803/` で待ち受けます)
-7. **API キーを作る**。サイトを作れる利用者 (テナントの管理者) でログインし、「API の設定」でキーを作ります。キーは 1 行だけのファイルにして、リポジトリの外に置きます
-8. **テストを流す**
-
-   ```bash
-   cd Source
-   PLEASANTER_TEST_APIKEY_FILE=<キーのファイルのパス> dotnet test Codeer.LowCode.Blazor.Connectors.Pleasanter.Test --no-build
-   ```
-
-   10 分あまりかかります。接続先を変えるときは `PLEASANTER_TEST_URL`。テストは最上位に `CLBコネクタテスト_...` のサイトを作って最後に消します。途中で止めて残ったら、名前で探して手で消します
-
-前任者の手元のプリザンターには、ほかに次の変更がありました。
-
-- `Rds/Implem.PostgreSql/PostgreSqlDefinitionSetting.cs` の `schemaName` を `null` から `"public"` に、`Rds.json` の `Provider` を `Local` から `Azure` に変えていた (DB が Azure Database for PostgreSQL だったため)。
-  手元の PostgreSQL で要るかは確かめていません。手順 4 か 6 で DB の定義のエラーが出たら、この 2 つを疑ってください
-- `Security.json` の `SecondaryAuthentication` を `Mode: DefaultEnable`・`NotificationType: Totp` にしていた (二要素認証。Example の SSO の結合テストが「TOTP が済んでいなければ入れない」を確かめるため。`Live/` には要りません)
-- `AiConnect.json`・`McpServer.json` (プリザンターの AI 機能の設定) も変えていましたが、コネクターは使いません
-
-Example (サンプルの Web アプリとデザイン) を動かすときは、このプリザンターに [Example.md](Example.md) の手順でサンプルのサイトを作ります。
-SSO の結合テストには、さらに検証用の利用者 (TOTP を登録したもの) が要ります ([Tests/sso/README.md](../Source/Example/Tests/sso/README.md))。
+Example (サンプルの Web アプリとデザイン) と SSO の結合テストの準備も、同じ文書の 3-11・3-12 にあります (Example の動かし方の全体は [Example.md](Example.md))。
 
 ## 読む順
 
@@ -138,7 +107,7 @@ SSO の結合テストには、さらに検証用の利用者 (TOTP を登録し
 
 急ぎのものはありません。くわしくは [TODO.md](TODO.md)。
 
-1. **自分の PC で `Live/` を通す**。上の「実物を相手にしたテスト」の手順で環境を作り、全部通ることを確かめます (環境が作れたことの確認)
+1. **自分の PC で `Live/` を通す**。[TestEnvironment.md](TestEnvironment.md) の手順で環境を作り、全部通ることを確かめます (環境が作れたことの確認)
 2. 未確認の項目を実物で潰す (CLAUDE.md の「未確認」と TODO.md の 3・4)
 3. DB 直モード・SQL Server / MySQL のプリザンター対応 (TODO.md の 1・2) は検討だけの段階です。着手するかはプロダクトとして決めてから
 

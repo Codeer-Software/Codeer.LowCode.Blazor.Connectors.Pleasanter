@@ -14,7 +14,7 @@ NuGet パッケージ `Codeer.LowCode.Blazor.Connectors.Pleasanter.Server` / `Co
   本体のソースが手元にあれば、`DataIO/Connectors/` の doc コメントが正本
 - **作りの手本**: `Codeer.LowCode.Blazor.Connectors.FileMaker` (https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Connectors.FileMaker 。同じ構成の先行コネクター。プロジェクトの分け方・csproj・テストのハーネス・Example・Designer の結線はここに揃える。迷ったら FileMaker 版と同じにする)
 - **プリザンターのソース**: https://github.com/Implem/Implem.Pleasanter (タグ `Pleasanter_1.5.9.1`。手元に無ければこのリポの外に clone して読む。読むだけ)。検索条件の実装は `Implem.Pleasanter/Libraries/Settings/View.cs` の `SetColumnsWhere` 以降。
-  `Live/` のテストに使う実物のプリザンターの立て方は `Docs/Handover.md` の「実物を相手にしたテスト」
+  `Live/` のテストに使う実物のプリザンターの立て方 (テスト環境の構築) は `Docs/TestEnvironment.md` (担当者と会話しながら上から順に進める)
 - **TODO**: `Docs/TODO.md` (これから対応する予定のもの。TODO はこのファイルに置いて Git で管理する)
 - **調査資料**: `Docs/01_pleasanter_api_inventory.md` (API 調査) / `Docs/02_pleasanter_specification_draft.md` (仕様案)。外部の調査者の提案で、このリポの決定ではない (食い違うところはこのファイルが優先)
 
@@ -72,7 +72,7 @@ MSBUILDDISABLENODEREUSE=1 dotnet build Codeer.LowCode.Blazor.Connectors.Pleasant
 PLEASANTER_TEST_APIKEY_FILE=<API キーを書いたファイルのパス> dotnet test Codeer.LowCode.Blazor.Connectors.Pleasanter.Test --no-build
 ```
 
-- `Live/` のテストは実物のプリザンターを相手にする。接続先は環境変数 `PLEASANTER_TEST_URL` (既定 `http://localhost:59803/`)、API キーは
+- `Live/` のテストは実物のプリザンターを相手にする (環境の作り方は `Docs/TestEnvironment.md`)。接続先は環境変数 `PLEASANTER_TEST_URL` (既定 `http://localhost:59803/`)、API キーは
   `PLEASANTER_TEST_APIKEY_FILE` (キーを書いたファイルのパス) か `PLEASANTER_TEST_APIKEY`。どちらも無ければ `Live/` は Ignore になる
 - `Live/LiveFixture` が最初にテスト用のサイトを 4 つ作り (`api/items/0/createsite`・名前は `CLBコネクタテスト_..._<日時>`)、行を入れ、最後に消す (`deletesite`)。既存のサイトは触らない。
   テストが途中で落ちて消し損ねたら、名前で探して手で消す
