@@ -1,14 +1,20 @@
 # Codeer.LowCode.Blazor.Connectors.Pleasanter - Project Guide
 
+引き継ぎの入口は `Docs/Handover.md` (現在地・環境の作り方・次にやること)。
+
 ## プロジェクト概要
 
 Codeer.LowCode.Blazor (CLB) のモジュールをプリザンター (Implem.Pleasanter) のテーブル (サイト) に結び付けるコネクター。
 NuGet パッケージ `Codeer.LowCode.Blazor.Connectors.Pleasanter.Server` / `Codeer.LowCode.Blazor.Connectors.Pleasanter` (画面のフィールド) / `Codeer.LowCode.Blazor.Connectors.Pleasanter.Designer` (MIT) として配布する。
 
 - **ターゲット**: .NET 8.0 / C# (Nullable 有効, ImplicitUsings 有効)
-- **本体リポジトリ**: `C:\tfs\codeer\Codeer.LowCode.Blazor` (参照用、直接編集しない)。本体は NuGet パッケージで参照する
-- **作りの手本**: `C:\GitHub\Codeer.LowCode.Blazor.Connectors.FileMaker` (同じ構成の先行コネクター。プロジェクトの分け方・csproj・テストのハーネス・Example・Designer の結線はここに揃える。迷ったら FileMaker 版と同じにする)
-- **プリザンターのソース**: `C:\GitHub\Implem.Pleasanter` (1.5.9.1。読むだけ)。検索条件の実装は `Implem.Pleasanter/Libraries/Settings/View.cs` の `SetColumnsWhere` 以降
+- **本体**: NuGet パッケージ `Codeer.LowCode.Blazor` で参照する (ビルドとテストはパッケージだけでできる。リポジトリに NuGet.config は無く、nuget.org から取る)。
+  本体のソース (社内のリポジトリ `Codeer.LowCode.Blazor`。公開していない) は参照用で、直接編集しない。
+  本体がコネクターに渡すものの約束は、マニュアルの「データソースのコネクターを作る」(https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Manual/blob/main/JP/user_code/data_source_connector.md)。
+  本体のソースが手元にあれば、`DataIO/Connectors/` の doc コメントが正本
+- **作りの手本**: `Codeer.LowCode.Blazor.Connectors.FileMaker` (https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Connectors.FileMaker 。同じ構成の先行コネクター。プロジェクトの分け方・csproj・テストのハーネス・Example・Designer の結線はここに揃える。迷ったら FileMaker 版と同じにする)
+- **プリザンターのソース**: https://github.com/Implem/Implem.Pleasanter (タグ `Pleasanter_1.5.9.1`。手元に無ければこのリポの外に clone して読む。読むだけ)。検索条件の実装は `Implem.Pleasanter/Libraries/Settings/View.cs` の `SetColumnsWhere` 以降。
+  `Live/` のテストに使う実物のプリザンターの立て方は `Docs/Handover.md` の「実物を相手にしたテスト」
 - **TODO**: `Docs/TODO.md` (これから対応する予定のもの。TODO はこのファイルに置いて Git で管理する)
 - **調査資料**: `Docs/01_pleasanter_api_inventory.md` (API 調査) / `Docs/02_pleasanter_specification_draft.md` (仕様案)。外部の調査者の提案で、このリポの決定ではない (食い違うところはこのファイルが優先)
 
@@ -74,7 +80,7 @@ PLEASANTER_TEST_APIKEY_FILE=<API キーを書いたファイルのパス> dotnet
 - API キーはテナントの管理者 (サイトを作れる利用者) のもの。キーの中身をログ・テストの出力に出さない
 - 偽物だけのテストを流すなら `--filter "FullyQualifiedName!~.Live."` (数秒)。`Live/` は 10 分あまり (行を 230 行ほど 1 件ずつ作る・差分のテストが条件ごとに 2 回読むため)
 - `.Designer` と `Example/LowCodeApp.Designer` は WPF なので dotnet CLI ではなく VS の MSBuild でビルドする
-  (`"C:/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" <csproj> -restore -m:1 -v:m -p:UseSharedCompilation=false`)。
+  (`"C:/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" <csproj> -restore -m:1 -v:m -p:UseSharedCompilation=false`。`Professional` は入れた VS のエディションに読み替える)。
   `Example/LowCodeApp.Server` (net10) は dotnet CLI (`MSBUILDDISABLENODEREUSE=1 dotnet build Example/LowCodeApp.Server -m:1`)
 
 ### GUI テスト (DesignerTest)
@@ -93,6 +99,16 @@ dotnet test Codeer.LowCode.Blazor.Connectors.Pleasanter.DesignerTest/bin/Debug/n
 - 1 回の起動に上限 (120 秒) があり、超えるとそのテストが起動したデザイナだけを止める。WebView (Blazor) の中は触れないので、デザインチェックは対象プロセスの中の API を直接呼ぶ
 - テスト (5 件。誤った接続文字列は TestCase 2 つ): メタ情報のファイルが無い → デザインチェックが本体の「表が無い」1 件 + メタ情報の更新の案内 1 件・出力の一覧で案内の行をダブルクリックすると全体設定のタブが開きエラーにならない / ファイルがある → 0 件 /
   `Sites` が空 → 案内が出ない / 接続文字列が誤り (ApiKey なし・Sites の書き方の誤り) → 開ける・デザインチェックに「接続文字列に誤りがあります」1 件 (案内は出ない)・その行のダブルクリックと更新のメニューでも落ちない (更新は MessageWindow のエラー)
+
+## 公開 (NuGet)
+
+公開済み: `.Server` 0.1.1・`.Designer` 0.1.1・画面のフィールド 0.1.0 (2026-12-05)。nuget.org への push は公開の権限を持つ人が行う。
+
+- 版は各 csproj の `<Version>`。変えたパッケージだけ上げる (変えていないパッケージは前の版のまま。0.1.1 で画面のフィールドを 0.1.0 に据え置いたのはこのため)。公開済みの版の番号で作り直さない (次は 0.1.2 以降)
+- `<PackageReleaseNotes>` は英語で、その版の変更を 1〜2 行 (前の版の文は消して書き直す)
+- `GeneratePackageOnBuild` なので Release 構成でビルドすると `bin/Release/` に nupkg ができる (`.Designer` は VS の MSBuild に `-p:Configuration=Release`)。
+  `.Designer` は `.Server` と画面のフィールドを ProjectReference で参照し、nupkg ではその版への依存になる。`.Designer` だけを公開するときも、依存先の版が nuget.org にあることを確かめる
+- 公開の前に、偽物と `Live/` の全テストと DesignerTest を通す
 
 ## 設計: 本体のデータソースのコネクター (IDataSourceConnector)
 
@@ -430,6 +446,8 @@ SQL 文 (`CommandType = Sql`) は本体が断る (コネクターに来ない。
   Guid だけで中身を返す口は作らない・消す Guid はそのレコードの列にあるものだけ送る (2026-11-20)
 - **添付の `MaxFileSizeMB` は画面での確かめ。サーバー側では効かない。** サーバー側の上限はプリザンターの項目の設定 `LimitSize` (超えると HTTP 442) とアプリの要求の大きさの上限 (Kestrel など) (2026-11-20)
 - **添付はレコードのコピーで写さない。読み直さない保存の直後に足したファイルは、読み直すまで消せない** (2026-11-20)
+- **ほかのコネクターとの共通化は先送り** (2026-12-05)。`QueryPlanner`・`QueryPlans`・`QueryExecutor` の結合・集計や添付の補助は、後から作ったコネクター (FileMaker・NetSuite・kintone・M365 など) が写しで持っている。
+  ここで不具合を直したら、写しを持つコネクターにも同じ不具合が無いかを確かめる (0.1.1 は FileMaker・NetSuite 版と並べて同じ修正を入れた)
 
 ## 守ること
 
@@ -516,6 +534,9 @@ SQL 文 (`CommandType = Sql`) は本体が断る (コネクターに来ない。
 ### 未確認
 
 - 別のホスト (別のドメイン) のプリザンターとの SSO (Cookie の届き方。確認は同じ localhost の別ポートだけ)
+- SSO: プリザンターが止まっているときの確かめ直しの 503 を画面で
+- `CertificateThumbprint` を https の実物のプリザンターで (確認はテストの中で作った自己署名の証明書の Kestrel だけ)
+- 2026-12-01 の載せ替えの後の、デザイナの画面での「プリザンターのメタ情報を更新」の成功の場面 (DesignerTest が確かめるのはメタ情報が無い・接続文字列が誤りの場面だけ) と SSO の結合テスト (`Tests/sso`)
 - SQL Server・MySQL のプリザンターでの文字の比較 (大文字・小文字・全角半角・照合)。メモリでの評価は PostgreSQL のプリザンターに合わせてある (`=` は区別・like は区別しない)。照合の違う DB では View の道とメモリの道で結果が変わりうる
 - メモリでの並び (文字は序数) とプリザンターの並び (DB の照合) の違い。メモリで並べるのは結合先の列・リンクの列・`TitleIsRaw = false` の Title のときだけ
 - サイト統合・Wiki のサイトを Sites に書いたときの実物の getsite の応答 (エラーにする判定はソースと偽物のテストだけ)
