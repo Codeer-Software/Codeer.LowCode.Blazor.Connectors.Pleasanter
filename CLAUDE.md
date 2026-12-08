@@ -395,6 +395,10 @@ SQL 文 (`CommandType = Sql`) は本体が断る (コネクターに来ない。
   ダウンロードは `Controllers/PleasanterAttachmentsController.cs` (`[Authorize]`・GET `PleasanterAttachmentsFieldDesign.DownloadUrl`・見つからなければ 404・`application/octet-stream` + `Content-Disposition: attachment` + `X-Content-Type-Options: nosniff`・
   ファイル名から制御文字・パスの区切り・`"` を外す)。Controller は `PleasanterAttachments.GetAttachmentAsync(_dataService.DbAccess, ...)` を呼ぶ。案件 (`Project`) の詳細と一覧に「資料」(`AttachmentsA`) を置いた (一覧の列は `CanUserSort: false`)
 
+- AI アシスタント (モジュール `Assistant`・AIChatField の Agent `PleasanterMcp`): `LowCodeApp.Server/Extras/PleasanterMcpAgent.cs` がプリザンターの MCP サーバー (`{データソースの Url}mcp`・`X-API-Key` = データソースの API キー) のツールを LLM に渡す。
+  コネクターを通らないので CLB のモジュールの権限は効かない (範囲は API キーの利用者のプリザンターでの権限)。プリザンターの側は `McpServer.json` の `Enabled: true`。補足文書は `Design/Resources/PleasanterMcp/sites.md` (サイト ID を書いてあるので、サイトを作り直したら直す)。
+  LLM が `GetItems` の `viewJson` を自分で組み立てたときは `CreateViewJson` を呼んで置き換える (`NormalizeViewJsonAsync`)。2026-12-08 に画面で読み取りと更新を確認 (プリザンター 1.5.9.1・Azure OpenAI)
+
 ### SSO (プリザンターのログインを使うシングルサインオン)
 
 ライブラリの `PleasanterConnection.VerifySessionAsync` で本人を確かめ、ホストが CLB の Cookie を発行する。

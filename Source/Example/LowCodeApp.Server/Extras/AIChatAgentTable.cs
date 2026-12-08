@@ -1,3 +1,4 @@
+using Codeer.LowCode.Blazor.Connectors.Pleasanter.Server;
 using Codeer.LowCode.Blazor.DbAccess;
 using Codeer.LowCode.Blazor.Extras.Server.AI;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat;
@@ -13,7 +14,8 @@ namespace LowCodeApp.Server.Extras
     /// AIChatField の Agent 名 → Agent の対応表。独自の Agent (<see cref="IAIChatAgent"/> 実装) を足すときは switch に 1 行足す。
     /// "ModuleDataAccess" = ModuleDataAccessAgent (ログインユーザーの権限でレコードを読んで答える。行の条件・項目の読み取り権限が画面と同じに効く)
     /// "RawDataAccess" = RawDataAccessAgent (DB を SQL で直接読んで答える。appsettings の AIChat:RawDataAccessDataSources を書いたときだけ使える)
-    /// どちらも AISettings が設定されているときだけ使える
+    /// "PleasanterMcp" = PleasanterMcpAgent (プリザンターの MCP サーバーのツールでサイト・レコードを読み書きして答える。つなぐ先は最初のプリザンターのデータソースの Url と ApiKey)
+    /// どれも AISettings が設定されているときだけ使える
     /// </summary>
     public static class AIChatAgentTable
     {
@@ -30,6 +32,7 @@ namespace LowCodeApp.Server.Extras
         {
             "ModuleDataAccess" => CreateModuleDataAccess(),
             "RawDataAccess" => CreateRawDataAccess(),
+            "PleasanterMcp" => CreatePleasanterMcp(),
             _ => null,
         };
 
@@ -50,6 +53,22 @@ namespace LowCodeApp.Server.Extras
                 folder => AIChatDocument.ReadResources(config.DesignFileDirectory, folder),
                 options,
                 semanticSearch: SemanticSearchTable.Service);
+        }
+
+        //プリザンターの MCP サーバー ({データソースの Url}mcp) につなぐ。読み書きできる範囲は、データソースの API キーの利用者のプリザンターでの権限で決まる
+        //(CLB のモジュールの権限は通らない。プリザンターの側は McpServer.json の Enabled を true にしておく)
+        static IAIChatAgent? CreatePleasanterMcp()
+        {
+            var config = SystemConfig.Instance;
+            var chatClientFactory = AzureOpenAIClients.ChatClientFactory(config.AISettings);
+            if (chatClientFactory == null) return null;
+            var connection = PleasanterConnection.FromDataSources(config.DataSources).FirstOrDefault();
+            if (connection == null) return null;
+            return new PleasanterMcpAgent(
+                chatClientFactory,
+                connection.Settings.Url.TrimEnd('/') + "/mcp",
+                connection.Settings.ApiKey,
+                folder => AIChatDocument.ReadResources(config.DesignFileDirectory, folder));
         }
 
         //レコードは依頼したユーザーの権限で読む。上限は appsettings の AIChat:ModuleDataAccess

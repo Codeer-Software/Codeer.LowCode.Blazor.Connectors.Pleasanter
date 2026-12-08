@@ -13,6 +13,8 @@
   <ItemGroup>
     <PackageReference Include="Codeer.LowCode.Blazor.Extras.Server" Version="0.39.0" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
+    <!-- AI アシスタント (Extras/PleasanterMcpAgent) がプリザンターの MCP サーバーにつなぐ -->
+    <PackageReference Include="ModelContextProtocol" Version="2.2.0" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Azure.Storage.Blobs" Version="12.30.1" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.15" />

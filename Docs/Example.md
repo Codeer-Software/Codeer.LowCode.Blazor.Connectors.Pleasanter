@@ -153,6 +153,24 @@ dotnet run --project Source/Example/LowCodeApp.Server --launch-profile http
 
 結合テストは [Tests/sso/README.md](../Source/Example/Tests/sso/README.md) にあります。
 
+## AI アシスタントを使う
+
+サイドバーの「AI アシスタント」は、プリザンターの MCP サーバーのツールを AI に渡して、取引先・案件・作業を会話で読み書きする画面です (AIChatField。Agent は `PleasanterMcp`)。
+
+1. プリザンターの `Implem.Pleasanter/App_Data/Parameters/McpServer.json` の `Enabled` を `true` にして、プリザンターを起動し直します (`ReadOnlyMode` を `true` にすると、読むだけになります)
+2. Azure OpenAI の設定を渡してアプリを起動します (環境変数の例)
+
+```
+$env:AISettings__OpenAIEndPoint = "<エンドポイント>"
+$env:AISettings__OpenAIKey = "<キー>"
+$env:AISettings__ChatModel = "<モデル名>"
+```
+
+- つなぐ先は、プリザンターのデータソースの接続文字列の `Url` に `mcp` を付けた URL です。認証も同じ接続文字列の API キーです (設定を別に持ちません)
+- AI が読み書きできる範囲は、その API キーの利用者のプリザンターでの権限で決まります。アプリのモジュールの権限は通りません (コネクターを通らず、プリザンターの MCP サーバーを直接呼ぶため)
+- 組み込みは `LowCodeApp.Server/Extras/PleasanterMcpAgent.cs` と `Extras/AIChatAgentTable.cs` の `PleasanterMcp` です。サイト ID と項目の意味は `Design/Resources/PleasanterMcp/sites.md` に書いてあり、AI への指示に入ります。サイトを作り直した・項目を変えたときは、この文書も直します
+- プリザンター 1.5.9.1 と Azure OpenAI で確かめています
+
 ## モジュール
 
 | モジュール | 表 | 内容 |
@@ -163,6 +181,7 @@ dotnet run --project Source/Example/LowCodeApp.Server --launch-profile http
 | `AmountByCustomer` (取引先別の案件金額) | — | 案件の金額を取引先 × 区分で合計するクロス集計 (CrossTabField とスクリプト)。プリザンターに集計の API は無いので、コネクターが案件を全部読んで集計します |
 | `AppUser` (ユーザー) | `app_users` (Main) | ログイン中のユーザー (`CurrentUser`) を読むモジュール。読めるのは自分の行だけ (行の読み取り条件 `Id = CurrentUser.Id`)。画面からは作成・更新・削除しない |
 | `UserAdmin` (ユーザーの管理) | `app_users` (Main) | サイドバーの「ユーザー」。ユーザーの一覧・作成・更新・削除・パスワードの設定。管理者 (`is_admin`) だけが読み書きでき、ほかの人にはサイドバーにも出ない |
+| `Assistant` (AI アシスタント) | — | プリザンターの MCP サーバーを使う AI のチャット (上の「AI アシスタントを使う」) |
 | `Home` | — | ログイン後の最初の画面 |
 
 - 取引先・案件・作業は UpdatedTime の楽観ロック付きです (画面を開いたあとにプリザンターで更新されると、保存が止まります)
