@@ -1,0 +1,119 @@
+{
+  "Name": "ProjectPivot",
+  "Fields": [
+    {
+      "Text": "案件の自由集計",
+      "Style": "H4",
+      "Name": "PageTitle",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.LabelFieldDesign"
+    },
+    {
+      "Text": "案件を好きな切り口で集計します。表の右上の「集計のカスタマイズ」で、行・列・値・並べ替えをその場で変えられます (取引先・区分・状況・受注日の年や月・確認済 など)。",
+      "Name": "Description",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.LabelFieldDesign"
+    },
+    {
+      "SearchCondition": {
+        "ModuleName": "Project"
+      },
+      "Setting": {
+        "Rows": [
+          {
+            "Variable": "Customer.Value",
+            "TypeFullName": "Codeer.LowCode.Blazor.Repository.Match.ValueGroup"
+          }
+        ],
+        "Columns": [
+          {
+            "Variable": "Status.Value",
+            "TypeFullName": "Codeer.LowCode.Blazor.Repository.Match.ValueGroup"
+          }
+        ],
+        "Measures": [
+          {
+            "Function": "Sum",
+            "Variable": "Amount.Value",
+            "Name": "金額"
+          },
+          {
+            "Name": "件数"
+          }
+        ]
+      },
+      "CanCustomize": true,
+      "DisplayName": "案件の集計",
+      "Name": "Pivot",
+      "TypeFullName": "Codeer.LowCode.Blazor.Extras.Designs.CrossTabFieldDesign"
+    }
+  ],
+  "DetailLayouts": {
+    "": {
+      "Layout": {
+        "Name": "",
+        "Padding": {
+          "Left": 16,
+          "Top": 16,
+          "Right": 16,
+          "Bottom": 16
+        },
+        "Rows": [
+          {
+            "Columns": [
+              {
+                "Layout": {
+                  "FieldName": "PageTitle",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                },
+                "HorizontalAlignment": "Center"
+              }
+            ]
+          },
+          {
+            "Columns": [
+              {
+                "Layout": {
+                  "FieldName": "Description",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                }
+              }
+            ]
+          },
+          {
+            "Columns": [
+              {
+                "Layout": {
+                  "FieldName": "Pivot",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                }
+              }
+            ]
+          }
+        ],
+        "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.GridLayoutDesign"
+      }
+    }
+  },
+  "ListLayouts": {
+    "": {
+      "Elements": []
+    }
+  },
+  "SearchLayouts": {
+    "": {
+      "Layout": {
+        "Name": "",
+        "Rows": [
+          {
+            "Columns": [
+              {}
+            ]
+          }
+        ],
+        "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.SearchGridLayoutDesign"
+      }
+    }
+  }
+}

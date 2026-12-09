@@ -89,6 +89,11 @@
         "ModulePageType": "Detail"
       },
       {
+        "Title": "案件の自由集計",
+        "Module": "ProjectPivot",
+        "ModulePageType": "Detail"
+      },
+      {
         "Title": "AI アシスタント",
         "Module": "Assistant",
         "ModulePageType": "Detail"
