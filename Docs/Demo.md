@@ -3,6 +3,71 @@
 サンプルアプリ (`Source/Example`) を使って、プリザンターと Codeer.LowCode.Blazor (CLB) の連携を見せる人が読む文書です (2026-12-09 時点)。
 環境の作り方は [TestEnvironment.md](TestEnvironment.md)、アプリの動かし方の細部は [Example.md](Example.md) にあります。ここには、デモで見せるもの・起動のしかた・つまずく所だけを書きます。
 
+## すでに環境を作ってある人が足すこと
+
+[TestEnvironment.md](TestEnvironment.md) と [Example.md](Example.md) の手順で、プリザンターとサンプルアプリが動いている人向けです (取引先・案件・作業の一覧が出る状態)。
+2026-12-09 に足した 3 つ (請求書の AI 取込と作業の一括更新・AI・SSO) は、スクリプト 2 本で動くようにしてあります。
+
+**人がやることは、AI のキーをファイルに書くことだけです。** ほかは Claude Code に「`Docs/Demo.md` の『すでに環境を作ってある人が足すこと』をやって」と頼めば進みます。
+
+### 人がやること
+
+1. Azure OpenAI のエンドポイント・キー・モデル名を、前の担当者から受け取ります (リポジトリには入っていません)
+2. `Source/Example/ai-settings.local.json` に 3 つを書きます。このファイルは、起動のスクリプトを最初に実行したときにひな形ができます (Git の管理外)
+
+```json
+{
+  "OpenAIEndPoint": "https://<リソース名>.openai.azure.com/",
+  "OpenAIKey": "<キー>",
+  "ChatModel": "<モデル (デプロイ) の名前。画像と PDF を受け取れるもの>"
+}
+```
+
+`LowCodeApp.Server/appsettings.Development.json` の `AISettings` にはキーを書かないでください。このファイルは Git で管理されているので、コミットすると公開のリポジトリにキーが出ます。
+
+### Claude Code がやること
+
+担当者に聞くのは次の 3 つだけです。キーの値は聞かない・表示しない・ファイルから読み上げない。
+
+- プリザンターの API キーを書いたファイルの場所 (環境を作ったときのもの)
+- SSO で入るプリザンターの利用者のログイン ID
+- プリザンターのソースを置いたフォルダ
+
+手順:
+
+1. リポジトリの main を取り直す (`git pull`)
+2. プリザンターが起動していることを確かめる (止まっていれば、担当者に断ってから起動する)
+3. 準備のスクリプトを実行する。何度実行してもよい
+
+   ```
+   pwsh Source/Example/Data/setup-demo.ps1 -ApiKeyFile <API キーのファイル> -SsoLoginId <ログイン ID> -PleasanterDirectory <プリザンターのフォルダ>
+   ```
+
+   - 足りないサイト (請求書・請求明細) をプリザンターに作ります。前に作った 3 つのサイトは残ります
+   - デザイナの設定 (`Design/designer.settings.Development.json`) の接続文字列を、実際のサイト ID と API キーに直します
+   - デザインのメタ情報と、AI アシスタントの補足文書 (`Design/Resources/PleasanterMcp/sites.md`) のサイト ID を、その環境に合わせます。
+     この 2 つのファイルに差分が出ても、コミットしないでください (環境ごとの値です)
+   - デザインをデプロイします (デザイナの exe が要ります。無ければ `Source/Example/LowCodeApp.Designer` を Visual Studio の MSBuild でビルドします)
+   - SSO で入る人を CLB のユーザーに登録します
+   - プリザンターの MCP サーバーを有効にします (`McpServer.json` の最上位の `Enabled`)。「有効にしました」と出たら、プリザンターを起動し直します
+4. アプリを起動する (前に起動したアプリが動いていれば、先に止める)
+
+   ```
+   pwsh Source/Example/Data/start-example.ps1
+   ```
+
+   - AI の設定のファイルが無い・空のときは、ひな形を作って止まります。担当者に 3 つの値を書いてもらってから、もう一度実行します
+   - プリザンターの接続・AI・SSO の設定を環境変数で渡して、`http://localhost:5085` で起動します (`-Port` で変えられます)
+5. 下の「デモの前に確かめること」を、担当者と一緒に見る
+
+うまくいかないとき:
+
+- `HTTP 401` でサイトを作れない: API キーが違います。`-ApiKeyFile` のファイルを確かめます
+- デプロイが失敗する: デザイナ (画面) が同じプロジェクトを開いていたら閉じます
+- SSO で入れない (待ち画面のまま): プリザンターと CLB を同じホスト名 (`localhost`) で開いているか・拡張 SQL `ClbWhoAmI` があるか ([TestEnvironment.md](TestEnvironment.md) の 3-6)・
+  プリザンターのテナントの ID が 1 でないなら `start-example.ps1 -TenantId <ID>`
+- AI アシスタントが「接続できない」と答える: プリザンターを起動し直したか (MCP サーバーは起動のときに有効になります)
+
 ## 伝えたいこと
 
 プリザンターを置き換えるのではなく、プリザンターのデータをそのまま使い、プリザンターだけでは作りにくい画面を CLB で足せる。
@@ -52,31 +117,18 @@
 
 ## 起動する
 
-デザインを直していなければ、デザイナは要りません。配置済みのデザイン (`appsettings.Development.json` の `DesignFileDirectory` の `App.zip`) がそのまま使われます。
-配置先が空のマシンでは、[Example.md](Example.md) の「2. デザイナの設定を作る」〜「4. デザインを送る」を先に行います。
-
-プリザンターを起動してから、次の環境変数を渡してアプリを起動します (PowerShell の例。`Sites` は `setup-pleasanter.ps1` が出した値)。
+プリザンターを起動してから、起動のスクリプトを実行します。止めるときは Ctrl+C です。
 
 ```
-$key = (Get-Content -Raw <API キーのファイル>).Trim()
-$env:ConnectionStrings__Pleasanter = "Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=$key;Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>,Invoices:<ID>,InvoiceLines:<ID>"
-
-# AI 取込と AI アシスタント
-$env:AISettings__OpenAIEndPoint = "<エンドポイント>"
-$env:AISettings__OpenAIKey = "<キー>"
-$env:AISettings__ChatModel = "<モデル名>"
-
-# SSO (プリザンターのログインでそのまま入る)
-$env:PleasanterSso__Enabled = "true"
-$env:PleasanterSso__TenantId = "1"
-$env:PleasanterSso__LoginUrl = "http://localhost:59803/users/login"
-$env:PleasanterSso__LogoutUrl = "http://localhost:59803/users/logout"
-
-dotnet run --project Source/Example/LowCodeApp.Server --launch-profile http
+pwsh Source/Example/Data/start-example.ps1
 ```
 
-- SSO を有効にしても、`/login.html` を直接開けば ID とパスワード (最初のユーザーは admin / admin) で入れます
-- AI の設定を渡さずに起動すると、AI 取込と AI アシスタントは失敗の表示になります。ほかの画面は動きます
+- プリザンターの接続文字列は、デザイナの設定 (`Design/designer.settings.Development.json`) のものを使います。AI の設定は `Source/Example/ai-settings.local.json` です
+- SSO を有効にして起動します。ID とパスワードで入るときは `/login.html` を直接開きます (最初のユーザーは admin / admin)。SSO なしで起動するなら `-NoSso`
+- AI の設定なしで起動するなら `-NoAi` (AI 取込と AI アシスタントは失敗の表示になります。ほかの画面は動きます)
+- Azure Document Intelligence を持っていれば、`ai-settings.local.json` に `DocumentAnalysisEndPoint` と `DocumentAnalysisKey` を足すと、文字の読み取りにそちらが使われます (確かめていません)
+- デザインを直したときは、デザイナでデプロイするか、`setup-demo.ps1` をもう一度実行します
+- スクリプトを使わずに起動するときの環境変数は、[Example.md](Example.md) の「5. アプリを起動する」「SSO を有効にする」「AI アシスタントを使う」にあります
 
 ## デモの前に確かめること
 

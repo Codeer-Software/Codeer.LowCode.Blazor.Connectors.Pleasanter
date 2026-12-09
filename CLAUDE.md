@@ -404,6 +404,7 @@ SQL 文 (`CommandType = Sql`) は本体が断る (コネクターに来ない。
   文字起こしの前にフィールドの有無・拡張子・`CheckFieldUserReadAsync` を見る)。請求元・担当者の SelectField は `Candidates` 直書き (Extras の候補の突き合わせは `EnumName` を見ない)。
   見本の請求書は `Data/invoice-samples` (`make-samples.js` が作る。会社・住所・口座は架空)。2026-12-09 に画面で PNG と PDF の読み取り・登録・一覧・詳細・削除 (明細も消える) を確認 (プリザンター 1.5.9.1・Azure OpenAI。Document Intelligence は未確認)
 - 作業の一括更新 (モジュール `TaskBulk`・テーブルなし): `WorkTask` の一覧 (行のレイアウト `Bulk`・選択は DB に結ばない `IsSelected`) とボタンのスクリプトで選んだ行に値を入れ、保存で変えた行だけが書かれる。2026-12-09 に画面で 2 件の完了 → 保存 → プリザンター側の値を確認
+- デモの準備と起動: `Source/Example/Data/setup-demo.ps1` (サイトの追加・デザイナの設定の Sites・メタ情報 (`Source/Example/Tools/UpdateMetadata` = デザイナのメニューと同じ `PleasanterMetadataFile.UpdateAsync` を画面なしで呼ぶ)・`sites.md` のサイト ID・デプロイ・SSO のユーザー・プリザンターの MCP) と `start-example.ps1` (接続・AI (`Source/Example/ai-settings.local.json`・Git 管理外)・SSO を環境変数で渡して起動)。手順は `Docs/Demo.md`
 - サイトの作成 (`Data/setup-pleasanter.ps1`) は 2 つの組 (Customers・Projects・Tasks / Invoices・InvoiceLines) を、組ごとに無ければ作る (既にある組は残す。確認用のサイトを 1 つ作って終わりに消す)。メタ情報のファイルのサイト ID は手元の検証環境のもの
 
 ### SSO (プリザンターのログインを使うシングルサインオン)
