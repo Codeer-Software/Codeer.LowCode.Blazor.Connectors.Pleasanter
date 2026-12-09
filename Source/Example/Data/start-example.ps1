@@ -12,6 +12,9 @@
 
     先に setup-demo.ps1 を実行して、プリザンターを起動しておく。止めるときは Ctrl+C。
 
+    リポジトリを取り直した後の最初の起動では、差分なしでビルドし直す (前のビルドの中間ファイルが残ったまま差分ビルドをすると、
+    ブラウザが読む .wasm が 404 になることがあるため)。ビルドしたコミットを LowCodeApp.Server/obj に覚えておき、変わっていたらビルドし直す。
+
 .PARAMETER Port
     アプリのポート (既定 5085)。プリザンターと同じホスト名 (localhost) で開く。
 
@@ -23,13 +26,17 @@
 
 .PARAMETER NoAi
     AI の設定が無くても起動する (AI 取込と AI アシスタントは使えない)。
+
+.PARAMETER Rebuild
+    差分なしでビルドし直してから起動する (画面が真っ白・.wasm が 404 のとき)。
 #>
 [CmdletBinding()]
 param(
     [int] $Port = 5085,
     [int] $TenantId = 1,
     [switch] $NoSso,
-    [switch] $NoAi
+    [switch] $NoAi,
+    [switch] $Rebuild
 )
 
 Set-StrictMode -Version 3.0
@@ -82,5 +89,17 @@ $env:ASPNETCORE_URLS = "http://localhost:$Port"
 
 Write-Host "アプリ: http://localhost:$Port/  (ID とパスワードで入るときは http://localhost:$Port/login.html)"
 Write-Host "プリザンター: $url/"
-& dotnet run --project (Join-Path $exampleDirectory 'LowCodeApp.Server') --no-launch-profile
+$serverProject = Join-Path $exampleDirectory 'LowCodeApp.Server'
+$stampPath = Join-Path $serverProject 'obj/demo-build-commit.txt'
+$commit = (& git -C $exampleDirectory rev-parse HEAD 2>$null)
+if ($LASTEXITCODE -ne 0) { $commit = '' }
+$builtCommit = if (Test-Path $stampPath) { (Get-Content -Raw $stampPath).Trim() } else { '' }
+if ($Rebuild -or ($commit -and $commit -ne $builtCommit)) {
+    Write-Host 'ビルドし直します (リポジトリを取り直した後の最初の起動・数分かかります)。'
+    & dotnet build $serverProject --no-incremental -v quiet --nologo
+    if ($LASTEXITCODE -ne 0) { throw 'ビルドに失敗しました。前に起動したアプリが動いていれば、止めてからもう一度実行してください。' }
+    if ($commit) { Set-Content -Path $stampPath -Value $commit -NoNewline }
+}
+
+& dotnet run --project $serverProject --no-launch-profile
 exit $LASTEXITCODE
