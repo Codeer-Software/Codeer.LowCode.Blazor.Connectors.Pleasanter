@@ -78,6 +78,7 @@ Example (サンプルの Web アプリとデザイン) と SSO の結合テス�
 3. [CLAUDE.md](../CLAUDE.md) — 設計の全部 (なぜそうしたか・実物で確かめたことと未確認の一覧)。Claude Code 用ですが、人が読む設計書でもあります
 4. [TODO.md](TODO.md) — 残っている作業
 5. [Example.md](Example.md) — サンプルの動かし方と SSO
+6. [Demo.md](Demo.md) — サンプルでデモをする人向け (見せるもの・流れ・起動・つまずく所)
 
 `01_pleasanter_api_inventory.md`・`02_pleasanter_specification_draft.md` は、作り始める前の外部の調査資料です。提案であって決定ではありません (食い違う所は CLAUDE.md が正)。
 
