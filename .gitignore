@@ -437,3 +437,6 @@ CLAUDE.local.md
 
 # Example: AI settings for the demo (API key)
 Source/Example/ai-settings.local.json
+
+# Demo script filled in for this machine (written by Source/Example/Data/setup-demo.ps1)
+Docs/Demo.local.md

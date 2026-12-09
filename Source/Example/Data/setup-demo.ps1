@@ -10,7 +10,8 @@
       1. プリザンターに、足りないサンプルのサイトを作る (setup-pleasanter.ps1。既にあるサイトは残す)
       2. デザイナの設定 (Design/designer.settings.Development.json) の接続文字列の Sites を、実際のサイト ID に直す
       3. デザインのメタ情報 (Design/ServerFiles) を、プリザンターから取り直す
-      4. AI アシスタントの補足文書 (Design/Resources/PleasanterMcp/sites.md) と、デモの台本 (Docs/Demo.md) の URL のサイト ID を直す
+      4. AI アシスタントの補足文書 (Design/Resources/PleasanterMcp/sites.md)  のサイト ID を直し、
+         そのマシンの URL を入れたデモの台本 (Docs/Demo.local.md。Git 管理外) を作る
       5. デザインをデプロイする (デザイナの deploy コマンド)
       6. (-SsoLoginId を付けたとき) SSO で入る人を、CLB のユーザーに登録する
       7. (-PleasanterDirectory を付けたとき) プリザンターの MCP サーバーを有効にする (AI アシスタント用)
@@ -122,23 +123,21 @@ try {
     $doc = [System.IO.File]::ReadAllText($sitesDocPath)
     $titles = [ordered]@{ '取引先' = 'Customers'; '案件' = 'Projects'; '作業' = 'Tasks'; '請求書' = 'Invoices'; '請求明細' = 'InvoiceLines' }
     $newDoc = $doc
-    $oldToNew = @{}
     foreach ($title in $titles.Keys) {
         $id = $siteIds[$titles[$title]]
-        $old = [regex]::Match($doc, "(?m)^## $title \(SiteId = (\d+)")
-        if ($old.Success) { $oldToNew[$old.Groups[1].Value] = $id }
         $newDoc = [regex]::Replace($newDoc, "(?m)^(## $title \(SiteId = )\d+", "`${1}$id")
         $newDoc = [regex]::Replace($newDoc, "($title \(SiteId )\d+(\))", "`${1}$id`${2}")
     }
     if ($newDoc -ne $doc) { [System.IO.File]::WriteAllText($sitesDocPath, $newDoc); Write-Host '  直しました (このファイルの変更はコミットしないでください)。' } else { Write-Host '  変更なし。' }
 
-    # デモの台本のプリザンターの URL (/items/<サイト ID>/index) も、同じ対応で直す
-    $demoDocPath = Join-Path (Split-Path -Parent (Split-Path -Parent $exampleDirectory)) 'Docs/Demo.md'
-    if (Test-Path $demoDocPath) {
-        $demo = [System.IO.File]::ReadAllText($demoDocPath)
-        $newDemo = [regex]::Replace($demo, '/items/(\d+)/index', { param($m) if ($oldToNew.ContainsKey($m.Groups[1].Value)) { "/items/$($oldToNew[$m.Groups[1].Value])/index" } else { $m.Value } })
-        if ($newDemo -ne $demo) { [System.IO.File]::WriteAllText($demoDocPath, $newDemo); Write-Host '  Docs/Demo.md の URL を直しました (この変更もコミットしないでください)。' }
-    }
+    # デモの台本 (Docs/Demo.md) の空けてある所に、このマシンの値を入れた写しを作る
+    $docsDirectory = Join-Path (Split-Path -Parent (Split-Path -Parent $exampleDirectory)) 'Docs'
+    $demo = [System.IO.File]::ReadAllText((Join-Path $docsDirectory 'Demo.md'))
+    foreach ($name in $siteIds.Keys) { $demo = $demo.Replace("<$name の ID>", $siteIds[$name]) }
+    $demo = $demo.Replace('http://localhost:59803', $url.TrimEnd('/'))
+    $demoLocalPath = Join-Path $docsDirectory 'Demo.local.md'
+    [System.IO.File]::WriteAllText($demoLocalPath, $demo)
+    Write-Host "  デモの台本 (このマシンの URL 入り): $demoLocalPath"
 
     Write-Step '5. デザインをデプロイする'
     Invoke-Designer @('deploy', "`"$designDirectory`"") (Join-Path $workDirectory 'deploy.json') | Out-Null
