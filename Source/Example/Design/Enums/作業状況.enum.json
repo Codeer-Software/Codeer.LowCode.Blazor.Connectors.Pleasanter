@@ -1,0 +1,30 @@
+{
+  "Name": "作業状況",
+  "ValueType": "Number",
+  "Members": [
+    {
+      "Name": "未着手",
+      "Value": "100"
+    },
+    {
+      "Name": "準備中",
+      "Value": "150"
+    },
+    {
+      "Name": "実施中",
+      "Value": "200"
+    },
+    {
+      "Name": "レビュー中",
+      "Value": "300"
+    },
+    {
+      "Name": "完了",
+      "Value": "900"
+    },
+    {
+      "Name": "保留",
+      "Value": "910"
+    }
+  ]
+}

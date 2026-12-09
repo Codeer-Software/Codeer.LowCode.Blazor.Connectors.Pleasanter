@@ -1,0 +1,22 @@
+{
+  "Name": "請求状態",
+  "ValueType": "Number",
+  "Members": [
+    {
+      "Name": "未確認",
+      "Value": "100"
+    },
+    {
+      "Name": "確認済",
+      "Value": "200"
+    },
+    {
+      "Name": "支払済",
+      "Value": "300"
+    },
+    {
+      "Name": "差戻",
+      "Value": "400"
+    }
+  ]
+}

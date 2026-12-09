@@ -1,14 +1,16 @@
 # サンプルアプリ (Source/Example) を手元で動かす
 
 `Source/Example` は、コネクターを組み込んだ Web アプリ (Cookie 認証のテンプレート) と、そのためのプリザンターの準備のスクリプトです。
-プリザンターに作ったサンプルのサイト (取引先・案件・作業) につないで、一覧・検索・詳細・保存と、プリザンターのログインを使うシングルサインオン (SSO) を試せます。
+プリザンターに作ったサンプルのサイト (取引先・案件・作業・請求書・請求明細) につないで、一覧・検索・詳細・保存と、プリザンターのログインを使うシングルサインオン (SSO) を試せます。
+請求書の画像や PDF を AI で読み取って登録する画面と、作業をまとめて更新する画面もあります。
 
 | フォルダ | 内容 |
 |---|---|
 | `LowCodeApp.Server` / `LowCodeApp.Client` / `LowCodeApp.Client.Shared` | Web アプリ。コネクターの組み込みは `LowCodeApp.Server/Infrastructure/DataService.cs` の 2 行。SSO は `LowCodeApp.Server/Sso`・`Controllers/AccountController.cs`・`LowCodeApp.Client/wwwroot/index.html` と `sso-login.html` |
-| `Design` | サンプルのデザイン (取引先・案件・作業・取引先別の案件金額・ユーザー・ユーザーの管理) |
+| `Design` | サンプルのデザイン (取引先・案件・作業・作業の一括更新・請求書・取引先別の案件金額・AI アシスタント・ユーザー・ユーザーの管理) |
 | `Data/main.sql` | ログインするユーザーの表と、最初のユーザー (admin / admin。管理者) |
 | `Data/setup-pleasanter.ps1` | プリザンターにサンプルのサイトとデータを作るスクリプト |
+| `Data/invoice-samples` | 請求書の AI 取込で使う見本の請求書 (PNG / PDF。会社・住所・口座は架空) と、それを作るスクリプト |
 | `Pleasanter/ExtendedSqls/ClbWhoAmI.json` | SSO のためにプリザンターに置く拡張 SQL |
 | `Tests/sso` | SSO の結合テスト (Playwright。実物のプリザンターにブラウザでログインする) |
 
@@ -26,22 +28,26 @@
 pwsh Source/Example/Data/setup-pleasanter.ps1 -Url http://localhost:59803/ -ApiKeyFile C:\secrets\pleasanter-api-key.txt
 ```
 
-最上位に 3 つのサイトができ、架空のデータが入ります。
+最上位に 5 つのサイトができ、架空のデータが入ります。
 
 | サイト | 種類 | 項目 |
 |---|---|---|
 | `CLB見本_取引先` | 記録テーブル | 会社名・業種 (選択肢)・電話番号・備考 (5 件) |
 | `CLB見本_案件` | 記録テーブル | 案件名・取引先 (取引先へのリンク)・区分 (選択肢)・状況・金額・受注日・確認済・メモ・資料 (添付) (12 件) |
 | `CLB見本_作業` | 期限付きテーブル | 作業名・案件 (案件へのリンク)・担当者 (選択肢)・状況・開始・完了・作業量・進捗率 (20 件) |
+| `CLB見本_請求書` | 記録テーブル | 件名・請求書番号・請求元 (選択肢)・担当者 (選択肢)・状態・請求日・支払期限・小計・消費税・合計・備考 (2 件) |
+| `CLB見本_請求明細` | 記録テーブル | 品名・請求書 (請求書へのリンク)・数量・単位・単価・金額 (5 件) |
 
 終わりに、接続文字列に書く値が出ます。
 
 ```
-Sites=Customers:215,Projects:216,Tasks:217
+Sites=Customers:215,Projects:216,Tasks:217,Invoices:18825,InvoiceLines:18826
 ```
 
-- サイトには「サイト名」`CLB見本_Customers` / `CLB見本_Projects` / `CLB見本_Tasks` が付きます。同じサイト名のサイトが既にあると、何も作らずに既存のサイトの ID を出します
-- 作り直すときは `-Recreate` を付けます。既存のサイトを (中のレコードごと) 消してから作ります。サイト ID は変わるので、接続文字列の `Sites` も直します
+- サイトには「サイト名」`CLB見本_Customers` / `CLB見本_Projects` / `CLB見本_Tasks` / `CLB見本_Invoices` / `CLB見本_InvoiceLines` が付きます
+- サイトは 2 つの組 (取引先・案件・作業 / 請求書・請求明細) に分かれていて、組ごとに、同じサイト名のサイトが無ければ作ります。既にある組は作らずに、既存のサイトの ID を出します (前の版のスクリプトで作った 3 つのサイトがあれば、請求書の組だけが足されます)
+- 作っている途中で失敗したときは、その実行で作ったサイトを消してから止まります (もう一度実行すれば済みます)
+- 作り直すときは `-Recreate` を付けます。5 つのサイトを全部 (中のレコードごと) 消してから作ります。サイト ID は変わるので、接続文字列の `Sites` も直します
 - `-ApiKeyFile` の代わりに `-ApiKey` でキーを渡すこともできます (コマンドの履歴に残ります)
 
 ### 拡張 SQL を置く (SSO を使うとき)
@@ -57,7 +63,7 @@ Sites=Customers:215,Projects:216,Tasks:217
 {
   "ConnectionStrings": {
     "Main": "Data Source=C:/Codeer.LowCode.Blazor.Local/Data/pleasanter_example.db;",
-    "Pleasanter": "Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=<API キー>;Sites=Customers:215,Projects:216,Tasks:217"
+    "Pleasanter": "Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=<API キー>;Sites=Customers:215,Projects:216,Tasks:217,Invoices:18825,InvoiceLines:18826"
   },
   "CurrentDeployInfoName": "local",
   "DeployInfo": {
@@ -97,7 +103,7 @@ LowCodeApp.Designer.exe sql Source/Example/Design --datasource Main --file Sourc
 
 ```
 $key = (Get-Content -Raw C:\secrets\pleasanter-api-key.txt).Trim()
-$env:ConnectionStrings__Pleasanter = "Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=$key;Sites=Customers:215,Projects:216,Tasks:217"
+$env:ConnectionStrings__Pleasanter = "Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=$key;Sites=Customers:215,Projects:216,Tasks:217,Invoices:18825,InvoiceLines:18826"
 dotnet run --project Source/Example/LowCodeApp.Server --launch-profile http
 ```
 
@@ -171,13 +177,43 @@ $env:AISettings__ChatModel = "<モデル名>"
 - 組み込みは `LowCodeApp.Server/Extras/PleasanterMcpAgent.cs` と `Extras/AIChatAgentTable.cs` の `PleasanterMcp` です。サイト ID と項目の意味は `Design/Resources/PleasanterMcp/sites.md` に書いてあり、AI への指示に入ります。サイトを作り直した・項目を変えたときは、この文書も直します
 - プリザンター 1.5.9.1 と Azure OpenAI で確かめています
 
+## 請求書を AI で読み取って登録する
+
+サイドバーの「請求書の AI 取込」は、請求書の画像 (PNG / JPG) か PDF を AI が読み取って、項目と明細に値を入れる画面です (AITextAnalyzerField)。
+内容を確かめて「プリザンターに登録」を押すと、プリザンターの「請求書」に 1 件、「請求明細」に明細の行の数だけ、まとめて登録されます。
+見本の請求書は `Source/Example/Data/invoice-samples` にあります (レイアウトの違う 4 通)。
+
+1. Azure OpenAI の設定を渡してアプリを起動します (「AI アシスタントを使う」と同じ `AISettings`)。モデルは画像と PDF を受け取れるものにします
+2. 「請求書の AI 取込」を開き、ファイルのボタンで見本の請求書を選びます。十数秒で項目と明細が入ります
+3. 明細を直すと、金額・小計・消費税・合計が計算し直されます。「プリザンターに登録」で保存します
+
+- 画面はモジュール `Invoice` の詳細の画面そのものです。保存は普通の保存で、明細は一覧のフィールド (`Lines`。行のモジュールは `InvoiceLine`) として一緒に書かれます (SQL もスクリプトでの書き込みもありません)
+- 書き込みは 1 件ずつです (プリザンターの API にまとめての書き込みは無く、途中で失敗しても、書けた分は残ります)
+- 文字の読み取りは、Azure Document Intelligence (`AISettings` の `DocumentAnalysisEndPoint` / `DocumentAnalysisKey`) を設定していればそれを使い、設定していなければ Azure OpenAI に画像・PDF を渡して書き起こさせます。
+  後者は `LowCodeApp.Server/Extras/VisionOcrTextAnalyzeApi.cs` と `OpenAIVisionOcr.cs` です (Extras の受け口の前に置いたこのサンプルの実装)
+- 読み取りの指示 (請求元と宛先の区別・日付の形・明細の取り方) は、フィールド `Analyzer` の `Remarks` です。読み違いを直すときは、まずここを直します
+- 請求元と担当者の候補は、SelectField の `Candidates` に書いてあります (AI の読み取りは `Candidates` と突き合わせます)。プリザンターで選択肢を変えたら、ここも直します
+- サイドバーの「請求書」は、登録した請求書の一覧です。請求書を消すと、その明細も一緒に消えます (`Lines` の `DeleteTogether`)
+- プリザンター 1.5.9.1 と Azure OpenAI で確かめています (Document Intelligence は確かめていません)
+
+## 作業をまとめて更新する
+
+サイドバーの「作業の一括更新」は、作業を選んで、状況・担当者・完了日をまとめて変える画面です。
+
+- 行のチェックで作業を選び、「選んだ作業を完了にする」「完了日を 1 週間延ばす」「担当者を…に変える」で、選んだ行にまとめて値を入れます。行の中の値を直接直すこともできます
+- 「保存」を押すと、変えた作業だけがプリザンターに書き込まれます (1 件ずつ。変えていない行は書きません)
+- 画面はテーブルを持たないモジュール `TaskBulk` で、作業の一覧のフィールドとボタンのスクリプト (`TaskBulk.mod.cs`) だけです。行の選択は、作業のモジュールの DB に結ばないフィールド `IsSelected` です
+
 ## モジュール
 
 | モジュール | 表 | 内容 |
 |---|---|---|
 | `Customer` (取引先) | `Customers` | 一覧・検索 (会社名・業種)・詳細。業種は Enum `業種` の SelectField。詳細にその取引先の案件の一覧 |
 | `Project` (案件) | `Projects` | 一覧 (受注日の降順・50 件ずつ)・検索 (案件名・取引先名・区分・状況・金額の範囲・受注日の範囲)・詳細。取引先は LinkField (選択のダイアログ)。状況はプリザンターでは数値の項目で、Enum `案件状況` (値が数字) の SelectField で名前を見せる。作成日時は表示だけ。詳細でその案件の作業を一覧で足す・直す・消す。資料 (添付の項目 `AttachmentsA`) はプリザンターの添付のフィールドで、詳細でファイルを足す・消す・ダウンロードし、一覧ではファイル名だけ |
-| `WorkTask` (作業) | `Tasks` | 一覧 (10 件ずつ)・検索 (作業名・案件・担当者・開始の範囲)・詳細。期限付きテーブルの開始・完了・作業量・進捗率。残作業量はプリザンターが計算するので表示だけ |
+| `WorkTask` (作業) | `Tasks` | 一覧 (10 件ずつ)・検索 (作業名・案件・担当者・開始の範囲)・詳細。期限付きテーブルの開始・完了・作業量・進捗率。残作業量はプリザンターが計算するので表示だけ。状況は Enum `作業状況` (値が数字。プリザンターの期限付きテーブルの既定の状況) の SelectField |
+| `TaskBulk` (作業の一括更新) | — | 作業を選んでまとめて変える画面 (上の「作業をまとめて更新する」) |
+| `Invoice` (請求書) | `Invoices` | 一覧 (請求日の降順)・検索 (請求元・状態・件名)・詳細。詳細は AI の読み取りと明細の一覧つき (上の「請求書を AI で読み取って登録する」) |
+| `InvoiceLine` (請求明細) | `InvoiceLines` | 請求書の明細の行 (請求書の詳細の一覧の中で使う) |
 | `AmountByCustomer` (取引先別の案件金額) | — | 案件の金額を取引先 × 区分で合計するクロス集計 (CrossTabField とスクリプト)。プリザンターに集計の API は無いので、コネクターが案件を全部読んで集計します |
 | `AppUser` (ユーザー) | `app_users` (Main) | ログイン中のユーザー (`CurrentUser`) を読むモジュール。読めるのは自分の行だけ (行の読み取り条件 `Id = CurrentUser.Id`)。画面からは作成・更新・削除しない |
 | `UserAdmin` (ユーザーの管理) | `app_users` (Main) | サイドバーの「ユーザー」。ユーザーの一覧・作成・更新・削除・パスワードの設定。管理者 (`is_admin`) だけが読み書きでき、ほかの人にはサイドバーにも出ない |

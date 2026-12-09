@@ -1,0 +1,229 @@
+{
+  "Name": "TaskBulk",
+  "DataSourceName": "",
+  "DbTable": "",
+  "CanUpdate": true,
+  "Fields": [
+    {
+      "Text": "作業の一括更新",
+      "Style": "H4",
+      "Name": "PageTitle",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.LabelFieldDesign"
+    },
+    {
+      "Text": "作業を選んで、状況・担当者・完了日をまとめて変えます。行の中の値を直接直すこともできます。「保存」を押すと、変えた作業がまとめてプリザンターに書き込まれます。",
+      "Name": "Guide",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.LabelFieldDesign"
+    },
+    {
+      "Text": "全部選ぶ",
+      "Variant": "OutlineSecondary",
+      "OnClick": "SelectAllButton_OnClick",
+      "Name": "SelectAllButton",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.ButtonFieldDesign"
+    },
+    {
+      "Text": "選択を外す",
+      "Variant": "OutlineSecondary",
+      "OnClick": "ClearSelectionButton_OnClick",
+      "Name": "ClearSelectionButton",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.ButtonFieldDesign"
+    },
+    {
+      "Text": "選んだ作業を完了にする",
+      "Variant": "Success",
+      "OnClick": "CompleteButton_OnClick",
+      "Name": "CompleteButton",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.ButtonFieldDesign"
+    },
+    {
+      "Text": "完了日を 1 週間延ばす",
+      "Variant": "Warning",
+      "OnClick": "PostponeButton_OnClick",
+      "Name": "PostponeButton",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.ButtonFieldDesign"
+    },
+    {
+      "Text": "担当者を",
+      "Name": "NewAssigneeLabel",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.LabelFieldDesign"
+    },
+    {
+      "EnumName": "担当者",
+      "SearchCondition": {
+        "Condition": {
+          "Name": "",
+          "TypeFullName": "Codeer.LowCode.Blazor.Repository.Match.MultiMatchCondition"
+        }
+      },
+      "DisplayName": "担当者",
+      "Name": "NewAssignee",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.SelectFieldDesign"
+    },
+    {
+      "Text": "に変える",
+      "Variant": "Primary",
+      "OnClick": "AssignButton_OnClick",
+      "Name": "AssignButton",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.ButtonFieldDesign"
+    },
+    {
+      "DisplayName": "作業",
+      "LayoutName": "Bulk",
+      "SearchCondition": {
+        "LimitCount": 200,
+        "ModuleName": "WorkTask",
+        "SortConditions": [
+          {
+            "Variable": "CompletionTime.Value"
+          }
+        ],
+        "Condition": {
+          "Name": "",
+          "TypeFullName": "Codeer.LowCode.Blazor.Repository.Match.MultiMatchCondition"
+        }
+      },
+      "CanUpdate": true,
+      "Name": "Tasks",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.ListFieldDesign"
+    },
+    {
+      "Text": "保存",
+      "Name": "SubmitButton",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.SubmitButtonFieldDesign"
+    }
+  ],
+  "DetailLayouts": {
+    "": {
+      "Layout": {
+        "Name": "",
+        "Padding": {
+          "Left": 16,
+          "Top": 16,
+          "Right": 16,
+          "Bottom": 16
+        },
+        "Rows": [
+          {
+            "Columns": [
+              {
+                "Layout": {
+                  "FieldName": "PageTitle",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                }
+              }
+            ]
+          },
+          {
+            "Margin": {
+              "Bottom": 8
+            },
+            "Columns": [
+              {
+                "Layout": {
+                  "FieldName": "Guide",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                }
+              }
+            ]
+          },
+          {
+            "Columns": [
+              {
+                "Layout": {
+                  "FieldName": "SelectAllButton",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                },
+                "Width": 110
+              },
+              {
+                "Layout": {
+                  "FieldName": "ClearSelectionButton",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                },
+                "Width": 120
+              },
+              {
+                "Layout": {
+                  "FieldName": "CompleteButton",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                },
+                "Width": 220
+              },
+              {
+                "Layout": {
+                  "FieldName": "PostponeButton",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                },
+                "Width": 210
+              },
+              {
+                "Layout": {
+                  "FieldName": "NewAssigneeLabel",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                },
+                "Width": 80,
+                "VerticalAlignment": "Middle",
+                "HorizontalAlignment": "End"
+              },
+              {
+                "Layout": {
+                  "FieldName": "NewAssignee",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                },
+                "Width": 130
+              },
+              {
+                "Layout": {
+                  "FieldName": "AssignButton",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                },
+                "Width": 130
+              },
+              {}
+            ]
+          },
+          {
+            "Columns": [
+              {
+                "Layout": {
+                  "FieldName": "Tasks",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                },
+                "IgnoreContentWidth": true
+              }
+            ]
+          },
+          {
+            "Margin": {
+              "Top": 12
+            },
+            "Columns": [
+              {
+                "Layout": {
+                  "FieldName": "SubmitButton",
+                  "Name": "",
+                  "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.FieldLayoutDesign"
+                },
+                "HorizontalAlignment": "Center"
+              }
+            ]
+          }
+        ],
+        "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.GridLayoutDesign"
+      }
+    }
+  },
+  "ListLayouts": {},
+  "SearchLayouts": {}
+}

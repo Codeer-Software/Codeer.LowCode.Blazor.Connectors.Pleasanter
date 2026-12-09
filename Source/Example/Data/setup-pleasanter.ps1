@@ -4,15 +4,18 @@
     サンプルアプリ (Source/Example) が使うサイトとデータを、プリザンターに作る。
 
 .DESCRIPTION
-    プリザンターの API で、次の 3 つのサイトを最上位に作り、架空のサンプルデータを入れる。
-      <接頭辞>取引先 (記録テーブル)   … 会社名・業種・電話番号・備考
-      <接頭辞>案件   (記録テーブル)   … 案件名・取引先 (リンク)・区分・状況・金額・受注日・確認済・メモ
-      <接頭辞>作業   (期限付きテーブル) … 作業名・案件 (リンク)・担当者・状況・開始・完了・作業量・進捗率
-    終わりに、接続文字列の Sites に書く値 (Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>) を表示する。
+    プリザンターの API で、次の 5 つのサイトを最上位に作り、架空のサンプルデータを入れる。
+      <接頭辞>取引先   (記録テーブル)   … 会社名・業種・電話番号・備考
+      <接頭辞>案件     (記録テーブル)   … 案件名・取引先 (リンク)・区分・状況・金額・受注日・確認済・メモ
+      <接頭辞>作業     (期限付きテーブル) … 作業名・案件 (リンク)・担当者・状況・開始・完了・作業量・進捗率
+      <接頭辞>請求書   (記録テーブル)   … 件名・請求書番号・請求元・担当者・状態・請求日・支払期限・小計・消費税・合計・備考
+      <接頭辞>請求明細 (記録テーブル)   … 品名・請求書 (リンク)・数量・単位・単価・金額
+    終わりに、接続文字列の Sites に書く値 (Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>,Invoices:<ID>,InvoiceLines:<ID>) を表示する。
 
-    作ったサイトには「サイト名」(SiteName) として <接頭辞>Customers / <接頭辞>Projects / <接頭辞>Tasks を付ける。
-    同じサイト名のサイトが既にあれば、-Recreate を付けたときは消してから作り直し、付けないときは何も作らずに既存のサイトの ID を表示する。
-    (既にあるかを調べるのに、作り始めの取引先のサイトを使う。既にあって -Recreate が無いときは、作り始めたサイトを消して終わる)
+    作ったサイトには「サイト名」(SiteName) として <接頭辞>Customers / <接頭辞>Projects / <接頭辞>Tasks / <接頭辞>Invoices / <接頭辞>InvoiceLines を付ける。
+    サイトは 2 つの組 (取引先・案件・作業 / 請求書・請求明細) に分かれていて、組ごとに、同じサイト名のサイトが 1 つも無ければ作る。
+    既にある組は、-Recreate を付けたときは消してから作り直し、付けないときはそのまま残す (前の版で作った 3 つのサイトに、請求書の組だけを足せる)。
+    (既にあるかを調べるのに、確認用のサイトを 1 つ作って、終わりに消す)
 
     API キーはテナントの管理者など、最上位にサイトを作れる利用者のもの。キーはこのファイルに書かず、引数かファイルで渡す。
 
@@ -77,8 +80,12 @@ function Invoke-Pleasanter([string] $Path, [hashtable] $Body = @{}) {
     return $result
 }
 
+# この実行で作ったサイト (途中で失敗したら消す)
+$script:createdSiteIds = [System.Collections.Generic.List[long]]::new()
+
 function New-Site([string] $Title, [string] $ReferenceType, [hashtable] $SiteSettings) {
     $r = Invoke-Pleasanter 'api/items/0/createsite' @{ Title = $Title; ReferenceType = $ReferenceType; SiteSettings = $SiteSettings }
+    $script:createdSiteIds.Add([long]$r.Id)
     return [long]$r.Id
 }
 
@@ -108,6 +115,14 @@ $tables = [ordered]@{
     Customers = @{ Title = "${NamePrefix}取引先"; SiteName = "${NamePrefix}Customers" }
     Projects  = @{ Title = "${NamePrefix}案件"; SiteName = "${NamePrefix}Projects" }
     Tasks     = @{ Title = "${NamePrefix}作業"; SiteName = "${NamePrefix}Tasks" }
+    Invoices  = @{ Title = "${NamePrefix}請求書"; SiteName = "${NamePrefix}Invoices" }
+    InvoiceLines = @{ Title = "${NamePrefix}請求明細"; SiteName = "${NamePrefix}InvoiceLines" }
+}
+
+# 一緒に作る・作り直すサイトの組 (組の中はリンクでつながっている)
+$groups = [ordered]@{
+    Basic   = @('Customers', 'Projects', 'Tasks')
+    Invoice = @('Invoices', 'InvoiceLines')
 }
 
 $customersSettings = @{
@@ -154,6 +169,40 @@ function Get-TasksSettings([long] $ProjectsId) {
         Links            = @(@{ ColumnName = 'ClassA'; SiteId = $ProjectsId })
         EditorColumnHash = @{ General = @('Title', 'ClassA', 'ClassB', 'Status', 'StartTime', 'CompletionTime', 'WorkValue', 'ProgressRate') }
         GridColumns      = @('IssueId', 'Title', 'ClassA', 'ClassB', 'Status', 'StartTime', 'CompletionTime', 'WorkValue', 'ProgressRate')
+    }
+}
+
+$invoicesSettings = @{
+    Columns          = @(
+        @{ ColumnName = 'Title'; LabelText = '件名' }
+        @{ ColumnName = 'ClassA'; LabelText = '請求書番号' }
+        @{ ColumnName = 'ClassB'; LabelText = '請求元'; ChoicesText = "見本機工`n架空ベアリング`nサンプル電機`nテスト油圧" }
+        @{ ColumnName = 'ClassC'; LabelText = '担当者'; ChoicesText = "佐藤`n鈴木`n高橋`n田中" }
+        @{ ColumnName = 'Status'; LabelText = '状態'; ChoicesText = "100,未確認`n200,確認済`n300,支払済`n400,差戻" }
+        @{ ColumnName = 'DateA'; LabelText = '請求日'; EditorFormat = 'Ymd' }
+        @{ ColumnName = 'DateB'; LabelText = '支払期限'; EditorFormat = 'Ymd' }
+        @{ ColumnName = 'NumA'; LabelText = '小計'; DecimalPlaces = 0; Unit = '円' }
+        @{ ColumnName = 'NumB'; LabelText = '消費税'; DecimalPlaces = 0; Unit = '円' }
+        @{ ColumnName = 'NumC'; LabelText = '合計'; DecimalPlaces = 0; Unit = '円' }
+        @{ ColumnName = 'DescriptionA'; LabelText = '備考' }
+    )
+    EditorColumnHash = @{ General = @('ClassA', 'Title', 'ClassB', 'ClassC', 'Status', 'DateA', 'DateB', 'NumA', 'NumB', 'NumC', 'DescriptionA') }
+    GridColumns      = @('ResultId', 'ClassA', 'Title', 'ClassB', 'ClassC', 'Status', 'DateA', 'DateB', 'NumC')
+}
+
+function Get-InvoiceLinesSettings([long] $InvoicesId) {
+    @{
+        Columns          = @(
+            @{ ColumnName = 'Title'; LabelText = '品名' }
+            @{ ColumnName = 'ClassA'; LabelText = '請求書'; ChoicesText = "[[$InvoicesId]]" }
+            @{ ColumnName = 'ClassB'; LabelText = '単位' }
+            @{ ColumnName = 'NumA'; LabelText = '数量'; DecimalPlaces = 0 }
+            @{ ColumnName = 'NumB'; LabelText = '単価'; DecimalPlaces = 0; Unit = '円' }
+            @{ ColumnName = 'NumC'; LabelText = '金額'; DecimalPlaces = 0; Unit = '円' }
+        )
+        Links            = @(@{ ColumnName = 'ClassA'; SiteId = $InvoicesId })
+        EditorColumnHash = @{ General = @('ClassA', 'Title', 'NumA', 'ClassB', 'NumB', 'NumC') }
+        GridColumns      = @('ResultId', 'ClassA', 'Title', 'NumA', 'ClassB', 'NumB', 'NumC')
     }
 }
 
@@ -207,86 +256,155 @@ $tasks = @(
     @{ Title = '連携の仕様の確認'; Project = 11; Person = '鈴木'; Status = 910; Start = '2026/09/01'; End = '2026/09/30'; Work = 8; Progress = 0 }
 )
 
+# Lines: 品名・数量・単位・単価。Status: 100 未確認 / 200 確認済 / 300 支払済 / 400 差戻
+$invoices = @(
+    @{ No = 'MK-2026-0801'; Title = '8 月分 搬送ベルト'; Supplier = '見本機工'; Person = '田中'; Status = 300; Date = '2026/08/31'; Due = '2026/09/30'; Note = ''
+        Lines = @(@('搬送ベルト A-45', 10, '本', 980), @('搬送ベルト B-60', 4, '本', 1450))
+    }
+    @{ No = 'SD-26090012'; Title = '制御盤の部品'; Supplier = 'サンプル電機'; Person = '鈴木'; Status = 200; Date = '2026/09/05'; Due = '2026/10/20'; Note = '至急対応分'
+        Lines = @(@('リレー 24V', 2, '個', 1600), @('近接センサ PX-10', 1, '個', 4800), @('取付・結線工事', 1, '式', 18000))
+    }
+)
+
 # ---- 作る ----
 
 Write-Host "サイトを作ります ($baseUrl)"
 
-# 取引先のサイトを作り、そこを起点に同じサイト名のサイトを探す
-$customersId = New-Site $tables.Customers.Title 'Results' $customersSettings
-$existing = [ordered]@{}
-foreach ($name in $tables.Keys) {
-    $found = Find-Site $customersId $tables[$name].SiteName
-    if ($found -gt 0) { $existing[$name] = $found }
-}
-
-if ($existing.Count -gt 0 -and -not $Recreate) {
-    Remove-Site $customersId
-    Write-Host '同じサイト名のサイトが既にあるので、何も作りませんでした (作り直すときは -Recreate)。'
-    $existing.GetEnumerator() | ForEach-Object { Write-Host "  $($_.Key): $($_.Value) ($($tables[$_.Key].SiteName))" }
-    if ($existing.Count -eq $tables.Count) {
-        Write-Host ''
-        Write-Host ('Sites=' + (($tables.Keys | ForEach-Object { "${_}:$($existing[$_])" }) -join ','))
-    }
-    return
-}
-
-# -Recreate: 同じサイト名のサイトを消す (サイト名が重なっていれば残りも見つかるまで繰り返す)
-for ($round = 0; $existing.Count -gt 0; $round++) {
-    if ($round -ge 10) { throw '同じサイト名のサイトを消しきれませんでした。' }
-    foreach ($entry in $existing.GetEnumerator()) {
-        Write-Host "既存のサイトを消します: $($entry.Value) ($($tables[$entry.Key].SiteName))"
-        Remove-Site $entry.Value
-    }
-    $existing = [ordered]@{}
+# 確認用のサイトを作り、そこを起点に同じサイト名のサイトを探す (終わりに消す)
+function Find-Existing([long] $StartId) {
+    $found = [ordered]@{}
     foreach ($name in $tables.Keys) {
-        $found = Find-Site $customersId $tables[$name].SiteName
-        if ($found -gt 0) { $existing[$name] = $found }
+        $id = Find-Site $StartId $tables[$name].SiteName
+        if ($id -gt 0) { $found[$name] = $id }
     }
+    return $found
 }
 
-Set-SiteName $customersId $tables.Customers.SiteName
-$projectsId = New-Site $tables.Projects.Title 'Results' (Get-ProjectsSettings $customersId)
-Set-SiteName $projectsId $tables.Projects.SiteName
-$tasksId = New-Site $tables.Tasks.Title 'Issues' (Get-TasksSettings $projectsId)
-Set-SiteName $tasksId $tables.Tasks.SiteName
+$ids = [ordered]@{}
+$create = @()
+$completed = $false
+$probeId = New-Site "${NamePrefix}確認用" 'Results' $customersSettings
+try {
+    $existing = Find-Existing $probeId
 
-$customerIds = foreach ($c in $customers) {
-    New-Record $customersId @{
-        Title           = $c.Title
-        ClassHash       = @{ ClassA = $c.Industry; ClassB = $c.Phone }
-        DescriptionHash = @{ DescriptionA = $c.Note }
+    # -Recreate: 同じサイト名のサイトを消す (サイト名が重なっていれば残りも見つかるまで繰り返す)
+    if ($Recreate) {
+        for ($round = 0; $existing.Count -gt 0; $round++) {
+            if ($round -ge 10) { throw '同じサイト名のサイトを消しきれませんでした。' }
+            foreach ($entry in $existing.GetEnumerator()) {
+                Write-Host "既存のサイトを消します: $($entry.Value) ($($tables[$entry.Key].SiteName))"
+                Remove-Site $entry.Value
+            }
+            $existing = Find-Existing $probeId
+        }
     }
-}
-Write-Host "  取引先: $($customerIds.Count) 件"
 
-$projectIds = foreach ($p in $projects) {
-    $record = @{
-        Title           = $p.Title
-        Status          = $p.Status
-        ClassHash       = @{ ClassA = [string]$customerIds[$p.Customer]; ClassB = $p.Kind }
-        NumHash         = @{ NumA = $p.Amount }
-        CheckHash       = @{ CheckA = $p.Checked }
-        DescriptionHash = @{ DescriptionA = $p.Memo }
+    # 組ごとに、1 つも無ければ作る。全部あれば残す。一部だけあるときは作らない (リンクの先が決まらない)
+    foreach ($group in $groups.GetEnumerator()) {
+        $present = @($group.Value | Where-Object { $existing.Contains($_) })
+        if ($present.Count -eq 0) { $create += $group.Key; continue }
+        if ($present.Count -ne $group.Value.Count) {
+            throw "サイトの一部だけが既にあります ($(($present | ForEach-Object { $tables[$_].SiteName }) -join ', '))。残っているサイトをプリザンターで消すか、-Recreate を付けてください (-Recreate は 5 つのサイトを全部消して作り直します)。"
+        }
+        foreach ($name in $group.Value) {
+            $ids[$name] = $existing[$name]
+            Write-Host "既にあります: $($tables[$name].SiteName) ($($existing[$name]))"
+        }
     }
-    if ($p.Ordered) { $record.DateHash = @{ DateA = $p.Ordered } }
-    New-Record $projectsId $record
-}
-Write-Host "  案件: $($projectIds.Count) 件"
 
-$taskIds = foreach ($t in $tasks) {
-    New-Record $tasksId @{
-        Title          = $t.Title
-        Status         = $t.Status
-        StartTime      = $t.Start
-        CompletionTime = $t.End
-        WorkValue      = $t.Work
-        ProgressRate   = $t.Progress
-        ClassHash      = @{ ClassA = [string]$projectIds[$t.Project]; ClassB = $t.Person }
+    # サイトとデータを作る。途中で失敗した・止められたときは、この実行で作ったサイトを finally で消す (半端なサイトを残さない)
+    if ($create -contains 'Basic') {
+        $customersId = New-Site $tables.Customers.Title 'Results' $customersSettings
+        Set-SiteName $customersId $tables.Customers.SiteName
+        $projectsId = New-Site $tables.Projects.Title 'Results' (Get-ProjectsSettings $customersId)
+        Set-SiteName $projectsId $tables.Projects.SiteName
+        $tasksId = New-Site $tables.Tasks.Title 'Issues' (Get-TasksSettings $projectsId)
+        Set-SiteName $tasksId $tables.Tasks.SiteName
+        $ids.Customers = $customersId; $ids.Projects = $projectsId; $ids.Tasks = $tasksId
     }
+    if ($create -contains 'Invoice') {
+        $invoicesId = New-Site $tables.Invoices.Title 'Results' $invoicesSettings
+        Set-SiteName $invoicesId $tables.Invoices.SiteName
+        $invoiceLinesId = New-Site $tables.InvoiceLines.Title 'Results' (Get-InvoiceLinesSettings $invoicesId)
+        Set-SiteName $invoiceLinesId $tables.InvoiceLines.SiteName
+        $ids.Invoices = $invoicesId; $ids.InvoiceLines = $invoiceLinesId
+    }
+    if ($create -contains 'Basic') {
+        $customerIds = foreach ($c in $customers) {
+            New-Record $customersId @{
+                Title           = $c.Title
+                ClassHash       = @{ ClassA = $c.Industry; ClassB = $c.Phone }
+                DescriptionHash = @{ DescriptionA = $c.Note }
+            }
+        }
+        Write-Host "  取引先: $($customerIds.Count) 件"
+
+        $projectIds = foreach ($p in $projects) {
+            $record = @{
+                Title           = $p.Title
+                Status          = $p.Status
+                ClassHash       = @{ ClassA = [string]$customerIds[$p.Customer]; ClassB = $p.Kind }
+                NumHash         = @{ NumA = $p.Amount }
+                CheckHash       = @{ CheckA = $p.Checked }
+                DescriptionHash = @{ DescriptionA = $p.Memo }
+            }
+            if ($p.Ordered) { $record.DateHash = @{ DateA = $p.Ordered } }
+            New-Record $projectsId $record
+        }
+        Write-Host "  案件: $($projectIds.Count) 件"
+
+        $taskIds = foreach ($t in $tasks) {
+            New-Record $tasksId @{
+                Title          = $t.Title
+                Status         = $t.Status
+                StartTime      = $t.Start
+                CompletionTime = $t.End
+                WorkValue      = $t.Work
+                ProgressRate   = $t.Progress
+                ClassHash      = @{ ClassA = [string]$projectIds[$t.Project]; ClassB = $t.Person }
+            }
+        }
+        Write-Host "  作業: $($taskIds.Count) 件"
+    }
+
+    if ($create -contains 'Invoice') {
+        $lineCount = 0
+        foreach ($v in $invoices) {
+            $subtotal = 0
+            foreach ($l in $v.Lines) { $subtotal += $l[1] * $l[3] }
+            $tax = [Math]::Floor($subtotal / 10)
+            $invoiceId = New-Record $invoicesId @{
+                Title           = $v.Title
+                Status          = $v.Status
+                ClassHash       = @{ ClassA = $v.No; ClassB = $v.Supplier; ClassC = $v.Person }
+                DateHash        = @{ DateA = $v.Date; DateB = $v.Due }
+                NumHash         = @{ NumA = $subtotal; NumB = $tax; NumC = $subtotal + $tax }
+                DescriptionHash = @{ DescriptionA = $v.Note }
+            }
+            foreach ($l in $v.Lines) {
+                New-Record $invoiceLinesId @{
+                    Title     = $l[0]
+                    ClassHash = @{ ClassA = [string]$invoiceId; ClassB = $l[2] }
+                    NumHash   = @{ NumA = $l[1]; NumB = $l[3]; NumC = $l[1] * $l[3] }
+                } | Out-Null
+                $lineCount++
+            }
+        }
+        Write-Host "  請求書: $($invoices.Count) 件 / 請求明細: $lineCount 件"
+    }
+    $completed = $true
 }
-Write-Host "  作業: $($taskIds.Count) 件"
+finally {
+    if (-not $completed) {
+        foreach ($id in $script:createdSiteIds) {
+            if ($id -eq $probeId) { continue }
+            try { Remove-Site $id } catch { Write-Warning "作りかけのサイトを消せませんでした: $id" }
+        }
+    }
+    try { Remove-Site $probeId } catch { Write-Warning "確認用のサイトを消せませんでした: $probeId ($($_.Exception.Message))" }
+}
 
 Write-Host ''
-Write-Host "作りました: 取引先 $customersId / 案件 $projectsId / 作業 $tasksId"
+if ($create.Count -eq 0) { Write-Host '同じサイト名のサイトが既にあるので、何も作りませんでした (作り直すときは -Recreate)。' }
 Write-Host '接続文字列の Sites:'
-Write-Host "Sites=Customers:$customersId,Projects:$projectsId,Tasks:$tasksId"
+Write-Host ('Sites=' + (($tables.Keys | ForEach-Object { "${_}:$($ids[$_])" }) -join ','))

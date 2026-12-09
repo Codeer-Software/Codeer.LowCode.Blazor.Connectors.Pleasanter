@@ -82,10 +82,17 @@
       "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.LabelFieldDesign"
     },
     {
+      "EnumName": "作業状況",
+      "SearchCondition": {
+        "Condition": {
+          "Name": "",
+          "TypeFullName": "Codeer.LowCode.Blazor.Repository.Match.MultiMatchCondition"
+        }
+      },
       "DbColumn": "Status",
       "DisplayName": "状況",
       "Name": "Status",
-      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.NumberFieldDesign"
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.SelectFieldDesign"
     },
     {
       "Text": "",
@@ -132,7 +139,7 @@
     },
     {
       "DbColumn": "ProgressRate",
-      "Format": "#,0.##",
+      "Format": "0.#",
       "DisplayName": "進捗率",
       "Name": "ProgressRate",
       "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.NumberFieldDesign"
@@ -149,6 +156,11 @@
       "DisplayName": "残作業量",
       "Name": "RemainingWorkValue",
       "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.NumberFieldDesign"
+    },
+    {
+      "DisplayName": "選択",
+      "Name": "IsSelected",
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.BooleanFieldDesign"
     },
     {
       "DbColumn": "UpdatedTime",
@@ -431,6 +443,44 @@
           }
         ]
       ]
+    },
+    "Bulk": {
+      "Elements": [
+        [
+          {
+            "FieldName": "IsSelected",
+            "Label": "選択",
+            "Width": 60,
+            "CanUserSort": false
+          },
+          {
+            "FieldName": "Title",
+            "IsViewOnly": true
+          },
+          {
+            "FieldName": "Project.Title",
+            "Label": "案件",
+            "Width": 220,
+            "IsViewOnly": true
+          },
+          {
+            "FieldName": "Assignee",
+            "Width": 120
+          },
+          {
+            "FieldName": "Status",
+            "Width": 130
+          },
+          {
+            "FieldName": "CompletionTime",
+            "Width": 200
+          },
+          {
+            "FieldName": "ProgressRate",
+            "Width": 100
+          }
+        ]
+      ]
     }
   },
   "SearchLayouts": {
@@ -593,5 +643,8 @@
         "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.SearchGridLayoutDesign"
       }
     }
-  }
+  },
+  "LinkFieldNames": [
+    "Project.Title"
+  ]
 }

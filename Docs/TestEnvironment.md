@@ -294,7 +294,7 @@ PLEASANTER_TEST_APIKEY_FILE=<キーのファイルのパス> dotnet test Codeer.
 pwsh Source/Example/Data/setup-pleasanter.ps1 -Url http://localhost:59803/ -ApiKeyFile <キーのファイルのパス>
 ```
 
-- 終わりに出る `Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>` を、デザイナの設定と Web アプリの接続文字列に使う。サイト ID はリポジトリのメタ情報のファイル (`Design/ServerFiles/pleasanter.Pleasanter.metadata.json`) を書き出した環境のものとは違ってよい (コネクターは接続文字列の `Sites` の ID を使う)。
+- 終わりに出る `Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>,Invoices:<ID>,InvoiceLines:<ID>` を、デザイナの設定と Web アプリの接続文字列に使う。サイト ID はリポジトリのメタ情報のファイル (`Design/ServerFiles/pleasanter.Pleasanter.metadata.json`) を書き出した環境のものとは違ってよい (コネクターは接続文字列の `Sites` の ID を使う)。
   項目や選択肢が違えば、デザイナで Tools > プリザンターのメタ情報を更新 を実行する (ファイルが書き換わるので、コミットするかは担当者が決める)
 - デザイナの設定 `Source/Example/Design/designer.settings.Development.json` (`.gitignore` 済み) は API キーを含むので、担当者に作ってもらう (ひな形は 4)
 
@@ -389,7 +389,7 @@ Claude Code が確かめてよいのは「ファイルがある・空でない�
 | `Implem.Pleasanter_Rds_PostgreSQL_SaConnectionString` | プリザンター・CodeDefiner | `Server=localhost;Port=<ポート>;Database=postgres;UID=postgres;PWD=<...>` | はい |
 | `Implem.Pleasanter_Rds_PostgreSQL_OwnerConnectionString` | 同上 | `Server=localhost;Port=<ポート>;Database=#ServiceName#;UID=#ServiceName#_Owner;PWD=<...>` | はい |
 | `Implem.Pleasanter_Rds_PostgreSQL_UserConnectionString` | 同上 | `Server=localhost;Port=<ポート>;Database=#ServiceName#;UID=#ServiceName#_User;PWD=<...>` | はい |
-| `ConnectionStrings__Pleasanter` | Example の Web アプリ | `Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=<...>;Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>` | はい (API キーを含む) |
+| `ConnectionStrings__Pleasanter` | Example の Web アプリ | `Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=<...>;Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>,Invoices:<ID>,InvoiceLines:<ID>` | はい (API キーを含む) |
 | `PleasanterSso__Enabled` / `__TenantId` / `__LoginUrl` / `__LogoutUrl` | Example の SSO | [Example.md](Example.md) の「SSO を有効にする」 | いいえ |
 | `SSO_PASSWORD` / `SSO_TOTP_SECRET` | SSO の結合テスト | 利用者のパスワード / TOTP の秘密鍵 (Base32) | はい |
 | `SSO_LOGIN` / `SSO_PLE_URL` / `SSO_CLB_URL` / `SSO_CLB_ADMIN_LOGIN` / `SSO_CLB_ADMIN_PASSWORD` / `SSO_CLB_WRONG_TENANT_URL` / `SSO_HEADED` | 同上 | 既定と意味は `Source/Example/Tests/sso/README.md` | CLB の管理者のパスワードを変えたなら秘密 |
@@ -399,7 +399,7 @@ Example の Web アプリの接続文字列は、Example.md のとおり担当�
 
 ```powershell
 $key = (Get-Content -Raw <キーのファイルのパス>).Trim()
-$env:ConnectionStrings__Pleasanter = "Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=$key;Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>"
+$env:ConnectionStrings__Pleasanter = "Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=$key;Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>,Invoices:<ID>,InvoiceLines:<ID>"
 ```
 
 ### Git 管理外のファイル
@@ -414,7 +414,7 @@ $env:ConnectionStrings__Pleasanter = "Provider=Pleasanter;Url=http://localhost:5
 {
   "ConnectionStrings": {
     "Main": "Data Source=<SQLite のファイルのパス>;",
-    "Pleasanter": "Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=<API キー>;Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>"
+    "Pleasanter": "Provider=Pleasanter;Url=http://localhost:59803/;ApiKey=<API キー>;Sites=Customers:<ID>,Projects:<ID>,Tasks:<ID>,Invoices:<ID>,InvoiceLines:<ID>"
   },
   "CurrentDeployInfoName": "local",
   "DeployInfo": {

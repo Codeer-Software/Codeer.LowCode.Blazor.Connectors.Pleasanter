@@ -43,8 +43,8 @@ namespace LowCodeApp.Server.Extras
                 new TotpApi(SystemConfig.Instance.TotpLogin),
                 //Excel → PDF (Excel スクリプトオブジェクトの DownloadPdf)
                 new ExcelApi(),
-                //AI 文書解析 (AITextAnalyzerField)
-                new AITextAnalyzeApi(SystemConfig.Instance.AISettings),
+                //AI 文書解析 (AITextAnalyzerField)。Document Intelligence の設定が無ければ Azure OpenAI で文字起こしする
+                new VisionOcrTextAnalyzeApi(SystemConfig.Instance.AISettings),
             },
         };
     }

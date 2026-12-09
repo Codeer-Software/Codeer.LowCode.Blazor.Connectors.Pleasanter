@@ -51,6 +51,39 @@
         }
       },
       {
+        "Title": "作業の一括更新",
+        "Module": "TaskBulk",
+        "ModulePageType": "Detail"
+      },
+      {
+        "Title": "請求書",
+        "Module": "Invoice",
+        "ListPageDesign": {
+          "ListFieldDesign": {
+            "CanNavigateToDetail": true,
+            "SearchCondition": {
+              "LimitCount": 50,
+              "SortConditions": [
+                {
+                  "Variable": "InvoiceDate.Value",
+                  "IsDescending": true
+                }
+              ]
+            },
+            "PagerPosition": "Bottom",
+            "CanDelete": true,
+            "Name": "",
+            "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.ListFieldDesign"
+          }
+        }
+      },
+      {
+        "Title": "請求書の AI 取込",
+        "Module": "Invoice",
+        "ModulePageType": "Detail",
+        "ModuleUrlSegment": "InvoiceIntake"
+      },
+      {
         "Title": "取引先別の案件金額",
         "Module": "AmountByCustomer",
         "ModulePageType": "Detail"

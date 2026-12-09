@@ -121,6 +121,317 @@
       ]
     },
     {
+      "Name": "InvoiceLines",
+      "SiteId": 18826,
+      "ReferenceType": "Results",
+      "Key": "ResultId",
+      "TitleIsRaw": true,
+      "Columns": [
+        {
+          "Name": "ResultId",
+          "Kind": "Number",
+          "ReadOnly": true,
+          "Nullable": false
+        },
+        {
+          "Name": "Title",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true,
+          "LabelText": "品名"
+        },
+        {
+          "Name": "Body",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true
+        },
+        {
+          "Name": "Status",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false
+        },
+        {
+          "Name": "Manager",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false
+        },
+        {
+          "Name": "Owner",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false
+        },
+        {
+          "Name": "Ver",
+          "Kind": "Number",
+          "ReadOnly": true,
+          "Nullable": false
+        },
+        {
+          "Name": "Creator",
+          "Kind": "Number",
+          "ReadOnly": true,
+          "Nullable": false
+        },
+        {
+          "Name": "Updator",
+          "Kind": "Number",
+          "ReadOnly": true,
+          "Nullable": false
+        },
+        {
+          "Name": "CreatedTime",
+          "Kind": "DateTime",
+          "ReadOnly": true,
+          "Nullable": true
+        },
+        {
+          "Name": "UpdatedTime",
+          "Kind": "DateTime",
+          "ReadOnly": true,
+          "Nullable": true
+        },
+        {
+          "Name": "Comments",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true
+        },
+        {
+          "Name": "ClassA",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true,
+          "LabelText": "請求書",
+          "LinkSiteId": 18825,
+          "LinkTable": "Invoices"
+        },
+        {
+          "Name": "NumA",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false,
+          "LabelText": "数量"
+        },
+        {
+          "Name": "ClassB",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true,
+          "LabelText": "単位"
+        },
+        {
+          "Name": "NumB",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false,
+          "LabelText": "単価"
+        },
+        {
+          "Name": "NumC",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false,
+          "LabelText": "金額"
+        }
+      ]
+    },
+    {
+      "Name": "Invoices",
+      "SiteId": 18825,
+      "ReferenceType": "Results",
+      "Key": "ResultId",
+      "TitleIsRaw": true,
+      "Columns": [
+        {
+          "Name": "ResultId",
+          "Kind": "Number",
+          "ReadOnly": true,
+          "Nullable": false
+        },
+        {
+          "Name": "Title",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true,
+          "LabelText": "件名"
+        },
+        {
+          "Name": "Body",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true
+        },
+        {
+          "Name": "Status",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false,
+          "LabelText": "状態",
+          "Choices": [
+            {
+              "Value": "100",
+              "DisplayText": "未確認"
+            },
+            {
+              "Value": "200",
+              "DisplayText": "確認済"
+            },
+            {
+              "Value": "300",
+              "DisplayText": "支払済"
+            },
+            {
+              "Value": "400",
+              "DisplayText": "差戻"
+            }
+          ]
+        },
+        {
+          "Name": "Manager",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false
+        },
+        {
+          "Name": "Owner",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false
+        },
+        {
+          "Name": "Ver",
+          "Kind": "Number",
+          "ReadOnly": true,
+          "Nullable": false
+        },
+        {
+          "Name": "Creator",
+          "Kind": "Number",
+          "ReadOnly": true,
+          "Nullable": false
+        },
+        {
+          "Name": "Updator",
+          "Kind": "Number",
+          "ReadOnly": true,
+          "Nullable": false
+        },
+        {
+          "Name": "CreatedTime",
+          "Kind": "DateTime",
+          "ReadOnly": true,
+          "Nullable": true
+        },
+        {
+          "Name": "UpdatedTime",
+          "Kind": "DateTime",
+          "ReadOnly": true,
+          "Nullable": true
+        },
+        {
+          "Name": "Comments",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true
+        },
+        {
+          "Name": "ClassA",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true,
+          "LabelText": "請求書番号"
+        },
+        {
+          "Name": "ClassB",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true,
+          "LabelText": "請求元",
+          "Choices": [
+            {
+              "Value": "見本機工"
+            },
+            {
+              "Value": "架空ベアリング"
+            },
+            {
+              "Value": "サンプル電機"
+            },
+            {
+              "Value": "テスト油圧"
+            }
+          ]
+        },
+        {
+          "Name": "ClassC",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true,
+          "LabelText": "担当者",
+          "Choices": [
+            {
+              "Value": "佐藤"
+            },
+            {
+              "Value": "鈴木"
+            },
+            {
+              "Value": "高橋"
+            },
+            {
+              "Value": "田中"
+            }
+          ]
+        },
+        {
+          "Name": "DateA",
+          "Kind": "Date",
+          "ReadOnly": false,
+          "Nullable": true,
+          "LabelText": "請求日"
+        },
+        {
+          "Name": "DateB",
+          "Kind": "Date",
+          "ReadOnly": false,
+          "Nullable": true,
+          "LabelText": "支払期限"
+        },
+        {
+          "Name": "NumA",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false,
+          "LabelText": "小計"
+        },
+        {
+          "Name": "NumB",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false,
+          "LabelText": "消費税"
+        },
+        {
+          "Name": "NumC",
+          "Kind": "Number",
+          "ReadOnly": false,
+          "Nullable": false,
+          "LabelText": "合計"
+        },
+        {
+          "Name": "DescriptionA",
+          "Kind": "String",
+          "ReadOnly": false,
+          "Nullable": true,
+          "LabelText": "備考"
+        }
+      ]
+    },
+    {
       "Name": "Projects",
       "SiteId": 216,
       "ReferenceType": "Results",
