@@ -374,6 +374,128 @@ namespace Codeer.LowCode.Blazor.Connectors.Pleasanter.Server
             }
         }
 
+        // ---------------------------------------------------------------- ログイン ID とパスワードの確認
+
+        /// <summary>
+        /// ログイン ID とパスワード (と認証コード) をプリザンターのログインの口 (POST {Url}users/authenticate) に渡し、プリザンターが認めた本人を返す
+        /// (プリザンターの利用者で、別のホストのアプリにログインするための確認)。失敗しても例外を投げずに結果で返す。
+        /// 照合・ロックアウト・期限・二段階認証はプリザンターが行う (このライブラリはパスワードを照合しない・保存しない・ログに出さない)。
+        /// プリザンターが認めたら、発行されたセッションで本人を問い合わせ (<see cref="VerifySessionAsync"/> と同じ拡張 SQL)、そのセッションはすぐにログアウトする。
+        /// API キーは送らない。1 回だけ送る (やり直さない。失敗の回数はプリザンターが数える)。
+        /// プリザンターが認証コードを求めたら <see cref="PleasanterCredentialStatus.CodeRequired"/> を返すので、コードを受け取って同じログイン ID・パスワードと一緒にもう一度呼ぶ。
+        /// </summary>
+        /// <param name="loginId">プリザンターのログイン ID。</param>
+        /// <param name="password">パスワード。</param>
+        /// <param name="authenticationCode">プリザンターが求めた認証コード (認証アプリ・メール)。最初は null。</param>
+        /// <param name="extendedSqlName">本人を返す拡張 SQL の名前。</param>
+        public async Task<PleasanterCredentialResult> VerifyCredentialsAsync(string loginId, string password, string? authenticationCode = null,
+            string extendedSqlName = DefaultWhoAmISqlName, CancellationToken cancellationToken = default)
+        {
+            //空の値では問い合わせない
+            if (string.IsNullOrEmpty(loginId) || string.IsNullOrEmpty(password)) return PleasanterCredentialResult.Unauthenticated("The login ID or the password is empty.");
+            if (string.IsNullOrWhiteSpace(extendedSqlName)) return PleasanterCredentialResult.Failed("The name of the extended SQL is empty.");
+
+            try
+            {
+                var form = new List<KeyValuePair<string, string>> { new("Users_LoginId", loginId), new("Users_Password", password) };
+                if (!string.IsNullOrEmpty(authenticationCode)) form.Add(new("SecondaryAuthenticationCode", authenticationCode));
+                using var request = new HttpRequestMessage(HttpMethod.Post, Settings.Url + "users/authenticate") { Content = new FormUrlEncodedContent(form) };
+                using var response = await GetSessionHttp().SendAsync(request, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                    return PleasanterCredentialResult.Failed("Pleasanter returned HTTP " + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture) + ".");
+
+                //応答は画面への指示 (Method / Target / Value) の並び。ログインを認めたときだけ画面の移動 (Href) が入る
+                JsonDocument json;
+                try
+                {
+                    json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+                }
+                catch (JsonException)
+                {
+                    return PleasanterCredentialResult.Failed("The response of Pleasanter is not JSON.");
+                }
+                using (json)
+                {
+                    if (json.RootElement.ValueKind != JsonValueKind.Array) return PleasanterCredentialResult.Failed("The response of Pleasanter is not a list of commands.");
+                    var commands = json.RootElement.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList();
+
+                    if (commands.Any(e => GetString(e, "Method") == "Href"))
+                    {
+                        //本人は応答からではなく、発行されたセッションでプリザンターに問い合わせて決める
+                        var cookies = ReadSetCookies(response);
+                        var session = await VerifySessionAsync(cookies, null, extendedSqlName, cancellationToken);
+                        await SignOutAsync(cookies);
+                        return session.Status == PleasanterSessionStatus.Authenticated
+                            ? PleasanterCredentialResult.Authenticated(session.Identity!)
+                            : PleasanterCredentialResult.Failed("Pleasanter accepted the sign-in, but the user could not be resolved: " + session.Message);
+                    }
+                    if (commands.Any(e => GetString(e, "Target") == "#SecondaryAuthentications")) return PleasanterCredentialResult.CodeRequired();
+                    return PleasanterCredentialResult.Unauthenticated("Pleasanter did not accept the sign-in" + DescribeMessage(commands) + ".");
+                }
+            }
+            catch (Exception e)
+            {
+                if (e is HttpRequestException && e.InnerException is System.Security.Authentication.AuthenticationException)
+                    return PleasanterCredentialResult.Failed("Could not establish a TLS connection to Pleasanter. Usually the server certificate is not trusted: install a certificate trusted by this machine on the Pleasanter server, or set CertificateThumbprint in the connection string.");
+                //例外のメッセージにはホスト名が入ることがあるので型名だけ
+                return PleasanterCredentialResult.Failed("Could not check the credentials with Pleasanter: " + e.GetType().Name);
+            }
+        }
+
+        //応答の Set-Cookie (名前と値だけ。属性は捨てる)。値が空のもの (削除) は入れない
+        static List<KeyValuePair<string, string>> ReadSetCookies(HttpResponseMessage response)
+        {
+            var cookies = new List<KeyValuePair<string, string>>();
+            if (!response.Headers.TryGetValues("Set-Cookie", out var values)) return cookies;
+            foreach (var value in values)
+            {
+                var pair = value.Split(';', 2)[0];
+                var index = pair.IndexOf('=');
+                if (index <= 0) continue;
+                var name = pair[..index].Trim();
+                var cookieValue = pair[(index + 1)..].Trim();
+                if (name.Length == 0 || cookieValue.Length == 0) continue;
+                cookies.Add(new(name, cookieValue));
+            }
+            return cookies;
+        }
+
+        //確認のために作ったプリザンターのセッションを終わらせる (残さない)。失敗しても確認の結果は変えない
+        async Task SignOutAsync(List<KeyValuePair<string, string>> cookies)
+        {
+            try
+            {
+                var header = string.Join("; ", cookies.Where(e => !HasHeaderBreak(e.Key) && !e.Key.Contains('=') && !HasHeaderBreak(e.Value)).Select(e => e.Key + "=" + e.Value));
+                if (header.Length == 0) return;
+                using var request = new HttpRequestMessage(HttpMethod.Get, Settings.Url + "users/logout");
+                request.Headers.TryAddWithoutValidation("Cookie", header);
+                //呼び出し元の中断でログアウトを飛ばさない (接続のタイムアウトで終わる)
+                using var response = await GetSessionHttp().SendAsync(request, CancellationToken.None);
+            }
+            catch
+            {
+            }
+        }
+
+        //認めなかった理由の種類 (プリザンターのメッセージの Id。英数字だけのときに限る)。文言は利用者向けなので入れない
+        static string DescribeMessage(List<JsonElement> commands)
+        {
+            foreach (var command in commands)
+            {
+                if (GetString(command, "Method") != "Message") continue;
+                try
+                {
+                    using var message = JsonDocument.Parse(GetString(command, "Value"));
+                    var id = message.RootElement.ValueKind == JsonValueKind.Object ? GetString(message.RootElement, "Id") : string.Empty;
+                    if (id.Length is > 0 and <= 60 && id.All(char.IsAsciiLetterOrDigit)) return " (" + id + ")";
+                }
+                catch (JsonException)
+                {
+                }
+            }
+            return string.Empty;
+        }
+
         static bool HasHeaderBreak(string text) => text.IndexOfAny(new[] { ';', '\r', '\n' }) >= 0;
 
         static bool TryGetInt(JsonElement element, string name, out int value)

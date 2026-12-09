@@ -406,6 +406,32 @@ switch (result.Status)
 
 組み込みの見本 (待ち画面・確かめ直し・ログアウト) は Example にあります ([Example.md](Example.md) の「SSO を有効にする」)。
 
+### ログイン ID とパスワードを確かめる (別のホスト名のとき)
+
+ホスト名が違ってブラウザの Cookie が届かないときは、アプリのログイン画面で受け取ったログイン ID とパスワードを、プリザンターに確かめてもらえます。
+照合・ロックアウト・二段階認証はプリザンターが行います。本人を返す拡張 SQL は上と同じ `ClbWhoAmI` を使います。
+
+```csharp
+var result = await connection.VerifyCredentialsAsync(loginId, password, code);   //code は最初は null
+switch (result.Status)
+{
+    case PleasanterCredentialStatus.Authenticated:     //result.Identity で利用者の行を引いてログインさせる
+    case PleasanterCredentialStatus.CodeRequired:      //認証コードを受け取って、同じログイン ID・パスワードと一緒にもう一度呼ぶ
+    case PleasanterCredentialStatus.Unauthenticated:   //プリザンターが認めなかった
+    case PleasanterCredentialStatus.Failed:            //確かめられなかった。result.Message はログ用
+}
+```
+
+- ログイン ID・パスワード・認証コードをプリザンターのログインの口に送ります。API キーは送りません。1 回だけ送ります (やり直しません)。パスワードと認証コードは保存せず、結果にも入れません
+- プリザンターが認めたら、そのセッションで本人を問い合わせ、セッションはすぐにログアウトします。`result.Identity` はプリザンターが解決した本人です
+- 失敗しても例外を投げずに結果で返します
+- プリザンターがその場でパスワードの変更・認証アプリの登録を求めたときは `Unauthenticated` です
+- 失敗はプリザンターのロックアウトの回数にも数えられます。総当たりを止める回数の制限は呼ぶ側で付けます
+- プリザンターのログイン画面が使う口を呼びます (公開の API ではありません)。プリザンターの版を上げたら確かめ直してください
+- プリザンターとの間は https にします
+
+組み込みの見本は Example にあります ([Example.md](Example.md) の「プリザンターの ID とパスワードでログインする」)。
+
 ## エラー
 
 コネクターの失敗は `PleasanterException` で、`Kind` で種類が分かります。`StatusCode` に HTTP のステータス、`ApiStatusCode` にプリザンターの応答の StatusCode が入ります。API キーや接続文字列はメッセージに入りません。

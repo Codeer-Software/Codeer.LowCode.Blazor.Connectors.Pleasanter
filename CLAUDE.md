@@ -27,6 +27,7 @@ Source/
 │   ├── PleasanterConnector.cs           # 本体の IDataSourceConnector / IDataSourceProcedureConnector の実装 (公開の入口)。書き込み (作成・更新・削除) の組み立て・拡張 SQL の呼び出しもここ
 │   ├── PleasanterConnection.cs          # 接続 1 つ: 送信 (再試行・エラー分類)・定義 (getsite)・一覧の読み出し・書き込み・ブラウザのセッションの確認 (VerifySessionAsync)
 │   ├── PleasanterSessionResult.cs       # VerifySessionAsync の結果 (Authenticated / Unauthenticated / Failed) と本人 (PleasanterIdentity)
+│   ├── PleasanterCredentialResult.cs    # VerifyCredentialsAsync の結果 (Authenticated / CodeRequired / Unauthenticated / Failed)
 │   ├── PleasanterConnectionSettings.cs  # ConnectionString "Provider=Pleasanter;..." の読み取り
 │   ├── PleasanterTableDefinition.cs     # getsite のサイトの設定 → 表と列の定義 (列の種類・読み取り専用の判定・選択肢とリンク)
 │   ├── PleasanterMetadataFile.cs        # 定義を保存したファイル (デザインのプロジェクトのサーバー専用ファイル。デザイナと Web アプリが読む)
@@ -428,6 +429,59 @@ SQL 文 (`CommandType = Sql`) は本体が断る (コネクターに来ない。
 - 監査ログ (Extras): `sso/check` には `[Audit]` の分類を付けない。分類の無い操作は成功が記録されないので、待ち画面の「まだログインしていない」は記録されない。
   プリザンターで本人が確かめられたときだけ `AuditContext.StartAsync(AuditCategory.Authentication, ...)` で認証の分類にする (試行と結果 (成功・未登録の拒否) が記録される)。`sso/enter` は `[Audit(Authentication)]` のまま
 - CLB の認証 Cookie の名前は `.CLB.Auth` (テンプレートの既定 `.AspNetCore.Cookies` はプリザンターの Cookie と同じ名前で、同じホストでは上書きし合うため)
+
+### プリザンターのログイン ID とパスワードでのログイン (別のホストのプリザンター用)
+
+Cookie を使う SSO は同じホスト名が条件なので、別のホストでは、CLB のログイン画面で受け取ったログイン ID・パスワード (・認証コード) を、サーバーからプリザンター自身のログインの口に渡して確かめてもらう。
+照合・ロックアウト・期限・二段階認証・LDAP などは全部プリザンターが行う (CLB はプリザンターの DB を読まない・パスワードを照合しない・保存しない)。
+経緯 (2026-12-09): プリザンターの DB の利用者で認証する OSS の IdP (VehicleVision.PleasanterTools.IdentityProvider。AGPL) を紹介されたのがきっかけ。外の IdP に頼る形 (OIDC でつなぐ結線) を一度作って実物で通したが、
+保守の見通しが分からないのでやめ、自前のこの方式にした (ユーザー決定)。IdP のコードは開いていない・写していない (これからも開かない)。
+
+- **ライブラリは確認だけ**: `Task<PleasanterCredentialResult> VerifyCredentialsAsync(string loginId, string password, string? authenticationCode = null, string extendedSqlName = "ClbWhoAmI", CancellationToken cancellationToken = default)`。
+  結果は例外でなく型で返す (`PleasanterCredentialStatus`: Authenticated + 本人 / CodeRequired / Unauthenticated / Failed)。Cookie の発行・行への解決・ロックアウトはホスト
+- 送り先は `POST {Url}users/authenticate` (プリザンターのログイン画面が使う口。フォームの `Users_LoginId`・`Users_Password`・`SecondaryAuthenticationCode`)。プリザンターは状態を持たないので、認証コードの段も ID・パスワードと一緒に送り直す。
+  先にログイン画面を GET する必要は無い・CSRF のトークンも要らない (実物で確認)。**公開の API ではない** (プリザンターの版で変わりうる。変わったら Failed か Unauthenticated に倒れる = 通す側には倒れない)
+- 応答 (画面への指示の並び) の読み方: `Method` が `Href` の指示がある = 認めた / `Target` が `#SecondaryAuthentications` の指示がある = 認証コードを求めている / それ以外は全部 Unauthenticated
+  (認証アプリの登録・パスワードの変更の要求もここ)。Unauthenticated の `Message` にはプリザンターのメッセージの Id (英数字だけ。`Authentication`・`SecondaryAuthentication` など) を入れる (文言は入れない)
+- **本人は応答からでなくセッションで決める**: 認めたときの Set-Cookie で `VerifySessionAsync` (拡張 SQL `ClbWhoAmI`) を呼び、プリザンターが解決した本人を返す (渡されたログイン ID の写しを返さない)。
+  その後 `GET users/logout` で確認用のセッションを閉じる (失敗しても結果は変えない・呼び出し元の中断では飛ばさない)。本人が取れなければ Failed
+- 送信は `VerifySessionAsync` と同じ口 (`GetSessionHttp`: Cookie を持たない・リダイレクトに従わない・`CertificateThumbprint`)。API キーは送らない。1 回だけ送る (やり直さない = プリザンターの失敗の回数を二重に数えない・メールのコードを二重に送らせない)。
+  パスワード・認証コードは結果・例外・ログのどこにも入れない
+
+Example の結線:
+
+| ファイル | 内容 |
+|---|---|
+| `LowCodeApp.Server/Sso/PleasanterLoginSettings.cs` | appsettings の `PleasanterLogin` (`Enabled`・`DataSourceName`・`TenantId`・`SessionHours`・`TimeoutSeconds`) |
+| `LowCodeApp.Server/Sso/PleasanterLogin.cs` | 確認 (`VerifyAsync`)・テナントの照合 (`IsAllowedTenant`)・Cookie の発行 (`SignInAsync`。ログインの方法の名前 `PleasanterLogin`)・`LimitSession` |
+| `LowCodeApp.Server/Controllers/AccountController.cs` | `POST api/account/pleasanter_login` (`LoginInfo` を共用)・`login_options` の `PleasanterLogin` |
+| `LowCodeApp.Server/Infrastructure/CookieAuthentication.cs` | `OnSigningIn` で `PleasanterLogin.LimitSession` を呼ぶ |
+| `LowCodeApp.Client/wwwroot/login.html`・`login.js` | ログイン先の選択 (`#LoginTarget`。このアプリの ID / パスワードも有効なときだけ出る)・認証コードの案内 (`#CodePrompt`) |
+
+- 応答は `login` と同じ形にして `login.js` を共用: 401 = 認められなかった / 429 = ロック中 / 503 = 確かめられない / 200 の `Status`: `ok`・`code` (認証コードを求める)・`invalid_code` (コードつきで認められなかった)・`not_registered` (別のテナント・本人の行が数えたユーザーと違う)。登録の無いログイン ID は 401
+- テナント: 本人の TenantId が `PleasanterLogin.TenantId` と同じ人だけ通す。未設定なら誰も通さない (警告のログ・503)
+- 行への解決は SSO と同じ (外部ログイン名の列 = プリザンターのログイン ID)。自動登録 (SSO の `AutoProvisionUser`) は付けていない
+- ロックアウト: Extras の `LoginLockout` を、入力された名前の鍵 (`PleasanterLogin.LockoutKey` = "pleasanter:" + 名前) と CLB のユーザーの Id の両方で使う (`PasswordLogin` と同じ形)。数えるのは Unauthenticated だけ (コードの要求・確かめられないは数えない)。
+  プリザンターの既定はロックアウトなし (`Security.json` の `LockoutCount` 0)・レート制限なしなので、既定の構成ではこれが唯一の総当たりの対策。
+  **プリザンターに渡す前に、入力されたログイン ID で CLB のユーザーを引く。登録が無ければ渡さずに 401** (名前の鍵で 1 回数える)。プリザンターはログイン ID を DB の照合順序の like で引くので、
+  名前の鍵だけだと、同じ利用者に当たる別の表記 (全角・アクセント・照合順序が無視する文字) で回数を分けられる。表記の正規化で照合順序を写し取るのは網羅できないのでやめ、プリザンターに届く試行が必ず CLB のユーザー 1 人の Id に数えられる形にした (まっさらレビューの指摘)。
+  認めた後、プリザンターが解決した本人の行が、数えたユーザーと違えば入れない (`not_registered`)。Id の鍵は ID / パスワードのログインと共有 (同じユーザーの失敗は合算)。
+  代償: 登録の無いログイン ID は「登録されていません」でなく「ログインに失敗しました」になる (プリザンターで正しいパスワードでも)。応答の速さで登録の有無は分かりうる。
+  コードの要求を数えないのは、認証アプリの利用者の普通のログインを失敗にしないため。代償: プリザンターの通知がメールの構成では、パスワードを知っている者が CLB の画面からコードのメールを送らせ続けられる
+  (Extras の `PasswordLogin` はメールを送った回を数えたままにする。ここで同じにするにはライブラリの結果に「メールで送った」の区別が要るが、メールの構成を実物で確かめていないので足していない。確かめるときに足す)。
+  数え直し (`ResetAsync`) は Cookie を発行する直前だけ。テナント違い・本人の行が違うで入れない回は取り消し (`CancelAttemptAsync`) だけ (入れない人に他人の回数を戻させない)。
+  CLB での失敗はプリザンターの `LockoutCounter` にも数えられ、これは本人がログインに成功するまで戻らない (`UserModel.UpdateLockout`)。`LockoutCount` を使う構成では、CLB の画面から登録のある他人をプリザンターでロックできる
+  (CLB のロックが明けるたびに重ねられるので、`MaxFailedAttempts` を小さくしても遅らせるだけで防げない。プリザンターのログイン画面が外に出ているのと同じ性質。Docs に書いた)
+- 認証コードの入力欄: `code` のときは 6 桁の数字に絞らない (プリザンターのメールのコードは既定 8 桁・設定で英字も)。メールのコードが発行されるのはプリザンターの通知の設定がメールのときだけ (CLB は `isAuthenticationByMail` を送らない)
+- セッション: このログインで入った Cookie は `SessionHours` (既定 8) で終わる (`AllowRefresh = false`・`IsPersistent = false`)。プリザンターのセッションを持たないので確かめ直せず、プリザンターでの無効化が伝わらないため。
+  SSO の確かめ直しは `Pleasanter` (SSO) のセッションだけが対象
+- 監査ログ: `[Audit(Authentication)]`。Detail は `Provider=PleasanterLogin; LoginId=...` と結果 (パスワード・コードは入れない)
+- プリザンターから見ると、ログインの要求は全部 CLB のサーバーから来る: 許可 IP アドレスの判定とログインの口のレート制限 (`AnonymousIp`) は CLB のサーバーの IP アドレスで行われる。ログインのたびにプリザンターの最終ログイン日時などが更新される
+
+実物で確かめたこと (2026-12-09・プリザンター 1.5.9.1 `http://localhost:59803`・パスワード + 認証アプリの利用者・Example は `http://localhost:5086`):
+誤ったパスワードは 401 (プリザンターの応答は、存在しないログイン ID と同じ文言)・CLB に登録の無いログイン ID は 401 で、続けると 11 回目から 429・パスワードだけなら `code`・誤ったコードは `invalid_code`・テナントを違う値にした Example では `not_registered` で Cookie なし・正しいコードで `ok` と `.CLB.Auth` (ブラウザを閉じると消える形。「ログイン状態を保持する」を付けても) ・`current_user` がユーザーの行の Id・
+確認用のプリザンターのセッションはログアウト後に使えない (拡張 SQL が 401)・ログイン画面 (Playwright) でログイン先の選択 → コードの入力 → アプリに入る。
+未確認: 認証アプリの無い利用者・メールの認証コード (通知がメールの設定のプリザンター)・認証アプリが未登録の利用者・パスワードの期限切れ・プリザンターのロックアウト・`SessionHours` を過ぎたら切れること・https のプリザンター・別のホスト名・LDAP / SAML の利用者。
 
 ## 決めてあること (2026-11-16)
 

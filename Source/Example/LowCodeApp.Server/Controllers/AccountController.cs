@@ -62,6 +62,8 @@ namespace LowCodeApp.Server.Controllers
                 Sso = PleasanterSso.IsEnabled,
                 SsoLoginUrl = PleasanterSso.IsEnabled ? PleasanterSso.Settings.LoginUrl : null,
                 SsoLogoutUrl = PleasanterSso.IsEnabled && !string.IsNullOrEmpty(PleasanterSso.Settings.LogoutUrl) ? PleasanterSso.Settings.LogoutUrl : null,
+                //プリザンターのログイン ID とパスワードでのログインを使うとき、login.html はログイン先にプリザンターを選べるようにする
+                PleasanterLogin = PleasanterLogin.IsEnabled,
             };
 
         //プリザンターのログインを使うシングルサインオンの入口 (ブラウザの遷移。プリザンターのメニューから CLB を開くときなど)。
@@ -180,6 +182,95 @@ namespace LowCodeApp.Server.Controllers
                 new AuthenticationProperties { IsPersistent = loginInfo.IsPersistent });
 
             return Ok(result.Response);
+        }
+
+        //プリザンターのログイン ID とパスワードでログイン (login.html でログイン先にプリザンターを選んだとき)。
+        //受け取ったログイン ID・パスワード (・認証コード) をプリザンターに渡して確かめてもらい、プリザンターが解決した本人をユーザーモジュールの行に結び付けて Cookie を発行する。
+        //応答は login と同じ形 (login.js を共用): 401 = 認められなかった / 429 = ロック中 / 503 = 確かめられない /
+        //200 の Status: ok = 入った・code = 認証コードを求める・invalid_code = 認証コードつきで認められなかった・not_registered = 別のテナントの人。
+        //このアプリに登録の無いログイン ID は、プリザンターに渡さずに 401
+        [HttpPost("pleasanter_login"), Audit(AuditCategory.Authentication)]
+        public async Task<IActionResult> PleasanterSignIn(LoginInfo? loginInfo)
+        {
+            if (loginInfo == null) throw new ArgumentException(nameof(loginInfo));
+            if (!PleasanterLogin.IsEnabled) return NotFound();
+            var loginId = loginInfo.Id ?? string.Empty;
+            var detail = $"Provider={PleasanterLogin.Provider}; LoginId={loginId}";
+            _audit.Event.Detail = detail;
+
+            //プリザンターに渡す前に、入力されたログイン ID でこのアプリのユーザーを引く。登録の無い ID はプリザンターに渡さない
+            //(どのみち入れない。プリザンターに届く試行を、必ずこのアプリのユーザー 1 人の失敗として数えるため)
+            var accounts = LoginAccountStore.Create(_dataService.Design.DesignData, _dataService.DbAccess);
+            var entered = accounts == null || string.IsNullOrWhiteSpace(loginId) ? null : await accounts.FindByExternalLoginNameAsync(loginId);
+
+            //失敗が続いたらこのアプリでも受け付けない (プリザンターの既定はロックアウトなし。その設定だけに頼らない)。
+            //入力された名前とユーザーの Id の両方で数える: プリザンターはログイン ID を DB の照合順序で引くので、名前だけだと同じ人に当たる別の表記で回数を分けられる
+            var lockout = new LoginLockout(SystemConfig.Instance.LoginLockout, _cache);
+            var lockoutKey = PleasanterLogin.LockoutKey(loginId);
+            if (!await lockout.TryStartAttemptAsync(lockoutKey, entered?.UserId))
+            {
+                _audit.Deny($"{detail}; locked");
+                return StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+            if (entered == null)
+            {
+                _audit.Deny($"{detail}; user_not_registered");
+                return Unauthorized();
+            }
+
+            //プリザンターが解決した本人のユーザーの行まで読む。途中の例外 (DB の障害など) は失敗に数えない
+            PleasanterCredentialResult? result;
+            LoginAccount? account = null;
+            try
+            {
+                result = await PleasanterLogin.VerifyAsync(HttpContext, loginId, loginInfo.Password ?? string.Empty, loginInfo.TwoFactorCode);
+                if (result?.Identity != null) account = await accounts!.FindByExternalLoginNameAsync(result.Identity.LoginId);
+            }
+            catch
+            {
+                //取り消しの失敗で元の例外を隠さない
+                try { await lockout.CancelAttemptAsync(lockoutKey, entered.UserId); } catch { }
+                throw;
+            }
+
+            //失敗として数えるのは、プリザンターが認めなかったときだけ
+            if (result?.Identity == null)
+            {
+                if (result?.Status != PleasanterCredentialStatus.Unauthenticated) await lockout.CancelAttemptAsync(lockoutKey, entered.UserId);
+                switch (result?.Status)
+                {
+                    case PleasanterCredentialStatus.CodeRequired:
+                        _audit.Event.Detail += "; code_required";
+                        return Ok(new { Status = "code" });
+                    case PleasanterCredentialStatus.Unauthenticated:
+                        _audit.Deny($"{detail}; {result.Message}");
+                        return string.IsNullOrEmpty(loginInfo.TwoFactorCode) ? Unauthorized() : Ok(new { Status = "invalid_code" });
+                    default:
+                        _audit.Deny($"{detail}; unavailable");
+                        return StatusCode(StatusCodes.Status503ServiceUnavailable);
+                }
+            }
+
+            //ここから先は渡されたログイン ID ではなく、プリザンターが解決した本人で決める
+            var identity = result.Identity;
+            if (!PleasanterLogin.IsAllowedTenant(identity))
+            {
+                //失敗でもサインインでもない回: 数えた分を外すだけ (回数は戻さない)
+                await lockout.CancelAttemptAsync(lockoutKey, entered.UserId);
+                _audit.Deny($"{detail}; TenantId={identity.TenantId}; tenant_mismatch");
+                return Ok(new { Status = "not_registered" });
+            }
+            //プリザンターが解決した本人のユーザーが、失敗を数えたユーザーと同じときだけ入れる (違う人の回数で試させない)
+            if (account == null || account.UserId != entered.UserId)
+            {
+                await lockout.CancelAttemptAsync(lockoutKey, entered.UserId);
+                _audit.Deny($"{detail}; user_not_registered");
+                return Ok(new { Status = "not_registered" });
+            }
+            _audit.Event.UserId = account.UserId;
+            await lockout.ResetAsync(lockoutKey, entered.UserId);
+            await PleasanterLogin.SignInAsync(HttpContext, account, identity);
+            return Ok(new { Status = "ok" });
         }
 
         //外部 IdP でログイン。IdP が本人確認した後、ExternalLoginUserResolver がユーザー行に解決して Cookie を発行する。

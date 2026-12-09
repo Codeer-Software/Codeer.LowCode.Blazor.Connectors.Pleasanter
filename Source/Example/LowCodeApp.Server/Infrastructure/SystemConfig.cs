@@ -50,6 +50,8 @@ namespace LowCodeApp.Server.Infrastructure
         public LoginLockoutSettings LoginLockout { get; set; } = new();
         //プリザンターのログインを使うシングルサインオン
         public PleasanterSsoSettings PleasanterSso { get; set; } = new();
+        //プリザンターのログイン ID とパスワードでのログイン (別のホストのプリザンターでも使える)
+        public PleasanterLoginSettings PleasanterLogin { get; set; } = new();
         //外部 IdP (実体は Extras/ExternalLoginTable が組み立てる)
         public EntraLoginSettings EntraLogin { get; set; } = new();
         public GoogleLoginSettings GoogleLogin { get; set; } = new();

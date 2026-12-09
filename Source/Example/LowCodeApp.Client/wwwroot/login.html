@@ -112,6 +112,17 @@
 
       <!-- ID/パスワード (サーバーの AllowPasswordLogin が false なら出ない) -->
       <form id="LoginForm" novalidate>
+        <!-- ログイン先 (サーバーの PleasanterLogin が有効で、このアプリの ID/パスワードも使えるときだけ login.js が出す) -->
+        <div id="LoginTarget" class="mb-3" style="display:none;">
+          <div class="form-check form-check-inline">
+            <input id="TargetPleasanter" name="LoginTarget" type="radio" class="form-check-input" checked />
+            <label for="TargetPleasanter" class="form-check-label">プリザンターの ID</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input id="TargetApp" name="LoginTarget" type="radio" class="form-check-input" />
+            <label for="TargetApp" class="form-check-label">このアプリの ID</label>
+          </div>
+        </div>
         <div class="mb-3">
           <label class="form-label" for="Id">ユーザー ID</label>
           <input id="Id" name="Id" type="text" class="form-control" autocomplete="username" required />
@@ -145,6 +156,7 @@
         </div>
         <p id="TotpPrompt" class="small mb-3" style="display:none;">認証アプリに表示されている 6 桁のコードを入力してください。</p>
         <p id="EmailPrompt" class="small mb-3" style="display:none;"><span id="EmailAddress"></span> に認証コードを送りました。届いた 6 桁のコードを入力してください。</p>
+        <p id="CodePrompt" class="small mb-3" style="display:none;">プリザンターの認証コードを入力してください (認証アプリに表示されているコード。プリザンターがコードをメールで送る設定なら、メールで届いたコード)。</p>
         <div class="mb-3">
           <label class="form-label" for="TotpCode">認証コード</label>
           <input id="TotpCode" name="TotpCode" type="text" class="form-control text-center" style="letter-spacing: .3em;"

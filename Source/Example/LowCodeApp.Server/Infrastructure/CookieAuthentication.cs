@@ -1,4 +1,5 @@
 using LowCodeApp.Server.Extras;
+using LowCodeApp.Server.Sso;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Codeer.LowCode.Blazor.Extras.Server.Auth;
@@ -25,6 +26,8 @@ namespace LowCodeApp.Server.Infrastructure
                     options.Events.OnSigningIn = context =>
                     {
                         if (context.Properties.IsPersistent) context.Properties.ExpiresUtc = DateTimeOffset.UtcNow.AddDays(14);
+                        //プリザンターのログイン ID とパスワードで入ったセッションは決まった時間で終わらせる (上の 14 日・延長より優先)
+                        PleasanterLogin.LimitSession(context.Principal, context.Properties);
                         return Task.CompletedTask;
                     };
                     options.Events.OnRedirectToLogin = context =>
