@@ -1,6 +1,6 @@
 # プリザンター コネクター
 
-プリザンター (Implem.Pleasanter) のサイト (記録テーブル・期限付きテーブル) を、Codeer.LowCode.Blazor のデータソースとして扱うためのライブラリです。
+プリザンター (Implem.Pleasanter) のサイト (記録テーブル・期限付きテーブル) を、Elaphos のデータソースとして扱うためのライブラリです。
 モジュールをプリザンターのサイトに結び付けると、いつもの一覧・検索・詳細・保存の操作がそのままプリザンターの読み書きになります。
 URL・JSON・SQL を手で書く必要はありません。
 
@@ -281,7 +281,7 @@ protected override void OnStartup(StartupEventArgs e)
 
 メタ情報の更新のときに、項目の選択肢 (値と表示の並び) も取り込みます。
 
-- 画面では、選択肢を CLB の Enum の定義に写し、フィールドを Enum の選択 (SelectField) にします。保存するのは値、画面に出るのは表示です
+- 画面では、選択肢を Elaphos の Enum の定義に写し、フィールドを Enum の選択 (SelectField) にします。保存するのは値、画面に出るのは表示です
 - 分類の項目 (`ClassA` など) は、値をそのまま Enum のメンバーにします
 - 数値の項目 (`Status` の状況など) は、Enum の値の型を数値にして (`"ValueType": "Number"`)、メンバーの名前を表示、値を数字にします。画面には「受注」のような表示が出て、プリザンターには数字が保存されます。検索の条件にも使えます
 - 選択肢の中身を画面のたびにプリザンターから読むことはしません。プリザンターで選択肢を変えたら、メタ情報を更新して Enum の定義を直してください
@@ -294,9 +294,9 @@ protected override void OnStartup(StartupEventArgs e)
 - レイアウトで表示専用 (IsViewOnly) にして置きます。値は保存のあとで読み直すと出ます
 - 新しいレコードの保存では、キー以外の読み取り専用の列に値があっても送りません (プリザンターが決めます)。作成日時などを表示しているモジュールでも、レコードのコピー (CopyModuleButtonField) をそのまま保存できます
 - 既存のレコードの保存でこれらの列に値を書こうとするとエラーになります。新しいレコードの保存でキーに値を入れてもエラーになります
-- フィールドの名前を `CreatedAt` / `UpdatedAt` / `Creator` / `Updater` / `DeletedAt` / `Deleter` にしないでください。CLB のシステムフィールドになり、CLB が値を書こうとします。
+- フィールドの名前を `CreatedAt` / `UpdatedAt` / `Creator` / `Updater` / `DeletedAt` / `Deleter` にしないでください。Elaphos のシステムフィールドになり、Elaphos が値を書こうとします。
   `UpdatedAt` / `Updater` は更新のたびに、`DeletedAt` / `Deleter` は削除 (論理削除になります) のときに書かれてエラーになります。
-  `CreatedAt` / `Creator` は作成のときだけ書かれ、エラーにはなりませんが、CLB が入れた値は送られません (`CreatedTime` の列なら `Created` などの名前にします)
+  `CreatedAt` / `Creator` は作成のときだけ書かれ、エラーにはなりませんが、Elaphos が入れた値は送られません (`CreatedTime` の列なら `Created` などの名前にします)
 
 ### ほかのサイトとの関係
 

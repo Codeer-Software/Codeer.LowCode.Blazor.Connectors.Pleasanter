@@ -1,6 +1,6 @@
 # Codeer.LowCode.Blazor.Connectors.Pleasanter
 
-[Codeer.LowCode.Blazor](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Manual) のモジュールを、プリザンター (Implem.Pleasanter) のサイト (記録テーブル・期限付きテーブル) に結び付けるコネクターです。
+[Elaphos](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Manual) (NuGet: `Codeer.LowCode.Blazor`) のモジュールを、プリザンター (Implem.Pleasanter) のサイト (記録テーブル・期限付きテーブル) に結び付けるコネクターです。
 
 プリザンターをデータソースの 1 つとして登録すると、DB のテーブルと同じ手順でプリザンターのサイトからモジュールを作れます。
 一覧・検索・詳細・保存といったいつもの操作が、そのままプリザンターの読み書きになります。

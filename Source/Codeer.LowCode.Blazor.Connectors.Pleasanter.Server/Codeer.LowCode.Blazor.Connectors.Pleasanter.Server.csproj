@@ -5,18 +5,19 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-		<Version>0.1.1</Version>
+		<Version>0.2.0</Version>
+		<PackageIcon>IconNuget.png</PackageIcon>
 		<Authors>Codeer</Authors>
 		<Company>Codeer</Company>
-		<Description>Pleasanter connector for Codeer.LowCode.Blazor. Binds modules to Pleasanter sites (tables) as a data source (list, search, create, update and delete through the Pleasanter API with an API key) and checks the Pleasanter session of a browser for single sign-on.</Description>
+		<Description>Pleasanter connector for Elaphos. Binds modules to Pleasanter sites (tables) as a data source (list, search, create, update and delete through the Pleasanter API with an API key) and checks the Pleasanter session of a browser for single sign-on.</Description>
 		<PackageProjectUrl>https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Connectors.Pleasanter</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Connectors.Pleasanter</RepositoryUrl>
 		<RepositoryType>git</RepositoryType>
-		<PackageTags>Blazor;LowCode;Codeer;Pleasanter;Connector</PackageTags>
+		<PackageTags>Blazor;LowCode;Codeer;Elaphos;Pleasanter;Connector</PackageTags>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
-		<PackageReleaseNotes>Added CertificateThumbprint to the connection string. Improved handling of connection failures.</PackageReleaseNotes>
+		<PackageReleaseNotes>Rebranded as Elaphos (package IDs and namespaces are unchanged).</PackageReleaseNotes>
 		<PackageId>Codeer.LowCode.Blazor.Connectors.Pleasanter.Server</PackageId>
 	</PropertyGroup>
 
@@ -36,4 +37,7 @@
 		<None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
 	</ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\IconNuget.png" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
 </Project>

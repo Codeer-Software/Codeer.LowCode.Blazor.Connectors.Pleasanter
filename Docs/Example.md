@@ -14,7 +14,7 @@
 | `Pleasanter/ExtendedSqls/ClbWhoAmI.json` | SSO のためにプリザンターに置く拡張 SQL |
 | `Tests/sso` | SSO の結合テスト (Playwright。実物のプリザンターにブラウザでログインする) |
 
-.NET 10 の SDK と PowerShell 7 が要ります。CLB のライセンスを登録したマシンで動かします。
+.NET 10 の SDK と PowerShell 7 が要ります。Elaphos のライセンスを登録したマシンで動かします。
 サイトの作成のスクリプトは、プリザンター 1.5.9.1 で確かめています。以下のパス・ポートは例です。変えるときは、それぞれの設定を同じ値にそろえます。
 
 ## 1. プリザンターを準備する
@@ -109,15 +109,15 @@ dotnet run --project Source/Example/LowCodeApp.Server --launch-profile http
 
 `http://localhost:5085` を開き、admin / admin でログインします。
 
-- データの読み書きは、接続文字列の API キーの利用者で行います。利用者ごとの読み書きの制限は CLB のモジュールの権限で決めます
+- データの読み書きは、接続文字列の API キーの利用者で行います。利用者ごとの読み書きの制限は Elaphos のモジュールの権限で決めます
 - DB とデザインの置き場所は `LowCodeApp.Server/appsettings.Development.json` (`ConnectionStrings:Main`・`DesignFileDirectory`) です。環境変数 `ConnectionStrings__Main`・`DesignFileDirectory` でも上書きできます
 
 ## SSO を有効にする
 
-プリザンターにログインしているブラウザなら、CLB のログイン画面を出さずに同じ人として入れるようにします。
+プリザンターにログインしているブラウザなら、Elaphos のログイン画面を出さずに同じ人として入れるようにします。
 
 1. 手順 1 の拡張 SQL を置きます
-2. ログインさせる人を、CLB のユーザー (`app_users`) に登録します。admin でログインして「ユーザー」の画面で行を作り、メールの欄 (外部ログイン名の列 `email`) にプリザンターのログイン ID を入れます。
+2. ログインさせる人を、Elaphos のユーザー (`app_users`) に登録します。admin でログインして「ユーザー」の画面で行を作り、メールの欄 (外部ログイン名の列 `email`) にプリザンターのログイン ID を入れます。
    パスワードは空でかまいません (空のユーザーは ID / パスワードでは入れず、SSO だけで入ります)。
    登録の無い人がプリザンターでログインすると、待ち画面に「このアプリの利用者として登録されていません」と出ます
 3. `PleasanterSso` を設定してアプリを起動します (環境変数の例。手順 5 のプリザンターの接続文字列も渡します)。
@@ -139,23 +139,23 @@ dotnet run --project Source/Example/LowCodeApp.Server --launch-profile http
 | `LoginUrl` | ブラウザで開くプリザンターのログイン画面の URL |
 | `LogoutUrl` | ブラウザで開くプリザンターのログアウトの URL。空なら待ち画面に「プリザンターからもログアウトする」を出さない |
 | `AutoProvisionUser` | 登録の無い人の行を作るか (既定 `false`)。プリザンターのログイン ID をログイン名にした行を作ります。作れるのは、ユーザーモジュールのログインアカウント契約の外部ログイン名が空かログイン名と同じ設計だけです。このサンプルのように別の列 (`email`) の設計では `true` でも作らず、登録の無い人として扱います (作る行には外部ログイン名が入らず、次のログインで引けないため) |
-| `RevalidateSeconds` | CLB のセッションをプリザンターに確かめ直す間隔 (秒。既定 60) |
+| `RevalidateSeconds` | Elaphos のセッションをプリザンターに確かめ直す間隔 (秒。既定 60) |
 | `TimeoutSeconds` | 本人の問い合わせのタイムアウト (秒。既定 5)。データの読み書きのタイムアウトは接続文字列の `TimeoutSeconds` |
 
 動き:
 
-- ログインしていないブラウザで CLB を開くと、CLB のサーバーがブラウザのプリザンターの Cookie をプリザンター (拡張 SQL `ClbWhoAmI`) に送って本人を確かめます。ログイン済みならそのまま入れます
+- ログインしていないブラウザで Elaphos を開くと、Elaphos のサーバーがブラウザのプリザンターの Cookie をプリザンター (拡張 SQL `ClbWhoAmI`) に送って本人を確かめます。ログイン済みならそのまま入れます
 - 本人のテナントが `TenantId` と違う人は、登録の無い人と同じに待ち画面に「登録されていません」と出て入れません (監査ログは拒否 `tenant_mismatch`)
-- プリザンターでログインしていなければ、CLB の待ち画面 (`sso-login.html`) が出ます。「プリザンターでログイン」でプリザンターのログイン画面が別のタブで開き、ログインが済むと CLB に戻ります
-- 入ったあとも `RevalidateSeconds` ごとにプリザンターに確かめ直し、プリザンターでログアウトしていれば CLB からもサインアウトします (API は 401。プリザンターに届かないときは 503)
-- CLB のログアウトは CLB からだけ抜けて待ち画面に戻ります。プリザンターからも抜けるときは待ち画面の「プリザンターからもログアウトする」
+- プリザンターでログインしていなければ、Elaphos の待ち画面 (`sso-login.html`) が出ます。「プリザンターでログイン」でプリザンターのログイン画面が別のタブで開き、ログインが済むと Elaphos に戻ります
+- 入ったあとも `RevalidateSeconds` ごとにプリザンターに確かめ直し、プリザンターでログアウトしていれば Elaphos からもサインアウトします (API は 401。プリザンターに届かないときは 503)
+- Elaphos のログアウトは Elaphos からだけ抜けて待ち画面に戻ります。プリザンターからも抜けるときは待ち画面の「プリザンターからもログアウトする」
 - ID / パスワードのログインも使えます (`/login.html` を開く。`AllowPasswordLogin` が `true` のとき)
 - ログインしていないブラウザの `api/account/current_user` は、テンプレートと同じく 200 と空の Id を返します (`index.html` は空の Id を未ログインとして扱います)
 
 条件:
 
-- ブラウザがプリザンターの Cookie を CLB にも送ること。同じホスト名で動かします (ポートは違ってよい)。Cookie のパス・ドメインの設定によっては届きません
-- CLB の認証 Cookie の名前は `.CLB.Auth` にしてあります (テンプレートの既定の `.AspNetCore.Cookies` はプリザンターの Cookie と同じ名前で、同じホストでは上書きし合うため)
+- ブラウザがプリザンターの Cookie を Elaphos にも送ること。同じホスト名で動かします (ポートは違ってよい)。Cookie のパス・ドメインの設定によっては届きません
+- Elaphos の認証 Cookie の名前は `.CLB.Auth` にしてあります (テンプレートの既定の `.AspNetCore.Cookies` はプリザンターの Cookie と同じ名前で、同じホストでは上書きし合うため)
 
 結合テストは [Tests/sso/README.md](../Source/Example/Tests/sso/README.md) にあります。
 

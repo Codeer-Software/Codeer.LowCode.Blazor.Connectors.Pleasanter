@@ -4,7 +4,7 @@ Codeer.LowCode.Blazor.Connectors.Pleasanter の作業を引き継ぐ人が、最
 
 ## これは何か
 
-Codeer.LowCode.Blazor (CLB) のモジュールを、プリザンター (Implem.Pleasanter) のサイト (記録テーブル・期限付きテーブル) に結び付けるコネクターです。
+Elaphos (旧称 Codeer.LowCode.Blazor・略称 CLB) のモジュールを、プリザンター (Implem.Pleasanter) のサイト (記録テーブル・期限付きテーブル) に結び付けるコネクターです。
 プリザンターの API を、連携用の利用者の API キーで呼びます。パッケージは 3 つです。
 
 | パッケージ | 内容 |

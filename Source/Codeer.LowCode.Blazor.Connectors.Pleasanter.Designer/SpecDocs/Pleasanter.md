@@ -126,7 +126,7 @@ DB のテーブルからモジュールを作るのと同じ手順 (テーブル
 - `IsRequired` にしない
 - 作成では、キー以外の読み取り専用の列に値があっても送らない (プリザンターが決める。レコードのコピー (CopyModuleButtonField) が作成日時などの値を写しても保存できる)。
   更新でこれらの列に値を書くとエラー。作成でキーに値を入れてもエラー
-- **フィールド名を `CreatedAt` / `UpdatedAt` / `Creator` / `Updater` / `DeletedAt` / `Deleter` にしない。** この名前は CLB のシステムフィールドになり、CLB が値を書く。
+- **フィールド名を `CreatedAt` / `UpdatedAt` / `Creator` / `Updater` / `DeletedAt` / `Deleter` にしない。** この名前は Elaphos のシステムフィールドになり、Elaphos が値を書く。
   `UpdatedAt` / `Updater` は更新のたびに、`DeletedAt` / `Deleter` は削除 (論理削除になる) で書かれ、読み取り専用の列なので保存がエラーになる。
   `CreatedAt` / `Creator` は作成のときだけ書かれ、エラーにはならないが値は送られない。`CreatedTime` の列なら `Created` などの名前にする
 - 値は保存のあとで読み直すと出る (保存の前の画面では空・前の値のまま)

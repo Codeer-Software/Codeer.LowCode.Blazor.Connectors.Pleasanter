@@ -1,6 +1,6 @@
 # デモの引き継ぎ
 
-サンプルアプリ (`Source/Example`) を使って、プリザンターと Codeer.LowCode.Blazor (CLB) の連携を見せる人が読む文書です (2026-12-09 時点)。
+サンプルアプリ (`Source/Example`) を使って、プリザンターと Elaphos (旧称 Codeer.LowCode.Blazor・略称 CLB) の連携を見せる人が読む文書です (2026-12-09 時点)。
 環境の作り方は [TestEnvironment.md](TestEnvironment.md)、アプリの動かし方の細部は [Example.md](Example.md) にあります。ここには、デモで見せるもの・起動のしかた・つまずく所だけを書きます。
 
 ## すでに環境を作ってある人が足すこと
